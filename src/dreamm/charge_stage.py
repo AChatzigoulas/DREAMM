@@ -15,7 +15,10 @@ from .modern_runtime import enable_imports, verify_python_versions
 def main():
     require(len(sys.argv)==4,'CHARGE_MAPPING_UNPROVEN','fixed charge stage paths required')
     source, pqr, receipt = map(Path,sys.argv[1:])
-    enable_imports('/runtime',stage='charge')
+    interpreter=Path(sys.executable).absolute()
+    require(interpreter.parent.name=='bin' and interpreter.parent.parent.name=='charge',
+            'SCIENTIFIC_RUNTIME_MISMATCH','verified charge interpreter layout required')
+    enable_imports(interpreter.parents[2],stage='charge')
     verify_python_versions('charge')
     from pdb2pqr import io
     from pdb2pqr.main import main as charge

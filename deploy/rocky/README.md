@@ -6,6 +6,14 @@ local `codex/rocky-staging-20261207` branch. The web snapshot originates from
 the previously accepted workspace `web/v1`; `web-snapshot.json` records its
 original file identities before deployment-specific corrections.
 
+Native M2 qualification exposed one remaining namespace assumption in
+`src/dreamm/charge_stage.py`. The deployment branch locates the charge packages
+from the already verified `charge/bin/python3.14` interpreter instead of
+`/runtime`. The PDB2PQR options, serializer capture, preparation passes and
+scientific calculations are unchanged. The baseline Git branch and original
+installed CLI artifact are preserved; the deployed CLI is rebuilt from this
+versioned correction. Namespace and ordinary-prefix path tests cover it.
+
 ## Installed host and storage
 
 NEW-VM is `snf-86998.ok-kno.grnetcloud.net`, IPv4 `83.212.81.125`.
@@ -59,6 +67,21 @@ cd /extra/deployment/standalone
 Dependency acquisition and native builds use the established version locks.
 No OLD-VM executable or installed environment is copied. Installed science is
 not qualified on Rocky merely because download or installation succeeds.
+
+Rocky's `bzip2-libs-1.0.8-11.el9.x86_64` uses the `libbz2.so.1` soname, while
+the unchanged pinned DSSP 3.0 binary requests `libbz2.so.1.0`. The versioned
+[`system_libraries.py`](system_libraries.py) verifies the RPM, upstream version,
+required BZ2 symbols and complete DSSP loader resolution before creating the
+otherwise absent `/usr/lib64/libbz2.so.1.0 -> libbz2.so.1` compatibility name.
+It copies no library and changes no scientific binary or pinned runtime hash.
+The exact system-library hash and package identity are retained in
+`/var/lib/dreamm-deployment/system-libraries.json`. Recheck this qualification
+after system-library updates; do not substitute a different DSSP build.
+
+After the documented installer succeeds, run the root-owned
+[`prepare_runtime.py`](prepare_runtime.py) to verify this platform dependency,
+seal the shared scientific files, and create the worker-readable deployment
+configuration. Ordinary CLI configuration remains private to the installer user.
 
 ## Queue and execution boundary
 
@@ -124,7 +147,7 @@ connect boolean or permissive domain is enabled.
 
 ## Retention and recovery
 
-Terminal web jobs and their publications expire after seven days. Unreferenced
+Terminal web jobs, their publications and inactive sessions expire after seven days. Unreferenced
 uploads expire after two days. The retention code covers only this deployment's
 job/upload roots. Retained qualification evidence, the source database, runtime
 and administrator receipts are excluded. When space is insufficient, new jobs
@@ -143,15 +166,29 @@ armed during the change and cancelled after a fresh successful check.
 
 The five real PHP-to-socket submission paths, CSRF, cross-session rejection,
 queued-result protection and idempotency passed over verified loopback TLS.
-Five focused coordinator checks passed locally. Frozen M2 multichain/insertion
+Ten focused coordinator/publication checks passed locally. Frozen M2 multichain/insertion
 and M5 empty/positive exports passed the new publication/viewer adapter, retaining
 the original ZIP bytes and all artifact hashes. These are adapter tests.
 
 The database migration completed with all 11 pinned file SHA-256 values and both
 relative links verified (92,752,937,470 regular-file bytes). No second database
-copy or archive was created. Full installation, native Rocky M1–M5, fresh HHblits,
-contained scientific execution, publication/retrieval and service recovery must
+copy or archive was created. The documented Full installation completed with
+Python 3.14.10, Java 21, P2Rank 2.5.1 and Julia 1.10.13, preserving the scientific
+locks. Fresh actual classifier inference on the four retained feature controls
+matched all 2,168 raw labels and all 88 final calls/terminal flags, with 727
+ordered features. This is fixed-feature qualification, not four new full runs.
+Native Rocky M1–M5, fresh HHblits, complete publication/retrieval and final service recovery must
 be recorded from actual subsequent acceptance results.
+
+Fresh Rocky M1/1RLW completed through web submission and isolated execution:
+126 residues, 95 raw labels identical to the control, and seven byte-identical
+final calls/flags. All 62,874 values across the 499 descriptor columns agree
+numerically. The prepared PDB is byte-identical. Fresh HHblits changed 122/126
+Conservation values (maximum absolute difference 0.006312283575211464), without
+changing any raw or final prediction. This remains the known 15-thread search
+repeatability limitation. Accepted roundoff differences are recorded, not tuned.
+Publication was resumed from the completed artifacts after correcting the viewer's
+handling of mmCIF null insertion markers; no scientific stages were repeated.
 
 ## Reproducible configuration
 
@@ -178,6 +215,10 @@ guards prevent application writes to the underlying system disk.
 Before qualification, leave the scientific-admission marker absent. Enabling
 that marker permits execution only through the serial admission and monitoring
 checks above. Public exposure and DNS cutover require separate owner approval.
+During acceptance, a root-owned private `queue/qualification.json` can admit
+specific job IDs while the general marker remains absent. Its optional frozen
+reference input is copied and hash-checked into that job's private directory.
+It is not a public request option or a shared cross-submission HHblits cache.
 
 The updated guest reports MDS and MMIO stale-data microcode limitations and a
 vulnerable speculative-store-bypass status. No mitigation was disabled. Guest

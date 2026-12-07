@@ -50,6 +50,9 @@ def main(job):
         command+=['-c',*spec['auth_chains']]
     if spec['mode']=='M5':
         command+=['--additional',str(spec['n_additional'])]
+    if request.get('qualification_reference_sha256'):
+        command+=['--reference-checkpoint',str(directory/'reference'),
+                  '--reference-sha256',request['qualification_reference_sha256']]
     env={'PATH':'/usr/bin:/bin','HOME':str(directory),'LANG':'C.UTF-8',
          'TMPDIR':str(directory/'tmp'),'OPENBLAS_NUM_THREADS':'1','OMP_NUM_THREADS':'1',
          'JULIA_DEPOT_PATH':str(PREFIX/'generation/depot')}
@@ -61,6 +64,12 @@ def main(job):
     complete=json.loads((directory/'output/complete.json').read_bytes())
     if complete.get('completed') is not True:
         raise RuntimeError('Scientific completion is absent')
+    if spec['mode'] in ('M1','M2'):
+        with (directory/'reference-export.log').open('xb') as out:
+            subprocess.run([str(PREFIX/'runtime/tree/science/bin/python3.14'),'-I','-S','-B',config['application'],
+                            'export-reference','--attempt',str(directory/'output/attempt'),
+                            '--output',str(directory/'output/reference')],stdin=subprocess.DEVNULL,
+                           stdout=out,stderr=subprocess.STDOUT,env=env,check=True,timeout=300)
     candidates=directory/'candidates'
     candidates.mkdir(mode=0o700)
     with (directory/'publication.log').open('xb') as out:

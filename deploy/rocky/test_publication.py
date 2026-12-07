@@ -8,6 +8,17 @@ from unittest.mock import patch
 import publish as p
 
 class Publication(unittest.TestCase):
+    def test_explicit_mmcif_null_marker_and_pdb_literal_are_distinct(self):
+        loc={'chain':'A','resnum':'34','insertion':' '}
+        source={'auth_chain':'A','auth_seq':'34','insertion_raw':'?','label_chain':'A'}
+        adapter={'residues':[{'python_locator':loc,'source':source}]}
+        raw=b'chain,resnum,Amino acid,broken_chain\nA,34,A,0\n'
+        self.assertIn(b'A,34,,A,0',p.viewer_membrane(raw,adapter))
+        source['label_chain']=None;loc['insertion']='?'
+        self.assertIn(b'A,34,?,A,0',p.viewer_membrane(raw.replace(b'A,34,A',b'A,34?,A'),adapter))
+        source['label_chain']='A';loc['insertion']='B'
+        with self.assertRaises(AssertionError):p.viewer_membrane(raw,adapter)
+
     def candidate(self,root):
         job=root/'job';candidate=job/'candidates'/('a'*32)/('b'*32)
         candidate.mkdir(parents=True)

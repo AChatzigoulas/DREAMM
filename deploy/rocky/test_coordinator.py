@@ -28,6 +28,20 @@ class Contract(unittest.TestCase):
     def status(self,job,cap=None):
         return c.request({'schema':c.SCHEMA,'operation':'status','id':job,'capability':cap or self.cap})
 
+    def test_stage_reports_executable_not_timeout_argument(self):
+        self.assertEqual(c.stage_for_commands([['/usr/bin/python3','run','--stage-timeout','hhblits=14400']]),'Scientific workflow')
+        self.assertEqual(c.stage_for_commands([['/p/bin/hhblits','-cpu','15']]),'Conservation — HHblits search')
+        self.assertEqual(c.stage_for_commands([['/p/bin/mkdssp','prepared.pdb']]),'DSSP secondary structure')
+
+    def test_closed_general_admission_selects_only_named_qualification_job(self):
+        first=self.submit({'mode':'M1','structure_id':'1RLW','auth_chains':[]})
+        self.key='d'*32
+        second=self.submit({'mode':'M1','structure_id':'1PGA','auth_chains':[]})
+        with c.connect() as db:
+            self.assertIsNone(c.queued_candidate(db,{}))
+            self.assertEqual(c.queued_candidate(db,{second['id']:{}})['id'],second['id'])
+            self.assertEqual(c.queued_candidate(db,None)['id'],first['id'])
+
     def test_authorization_and_idempotency_with_conflicting_inputs(self):
         spec={'mode':'M1','structure_id':'1RLW','auth_chains':['A']}
         first=self.submit(spec)

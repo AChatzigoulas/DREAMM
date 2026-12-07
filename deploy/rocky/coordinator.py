@@ -33,6 +33,7 @@ SCHEMA = 'dreamm-web-queue/1'
 ID = re.compile(r'[a-f0-9]{32}')
 TOKEN = re.compile(r'[a-f0-9]{64}')
 STOP = threading.Event()
+FAILED = threading.Event()
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -197,6 +198,30 @@ def oom_events():
     raise RuntimeError('Host OOM counter unavailable')
 
 
+def qualification_jobs():
+    """Explicit administrator-only staging jobs; never a public request option."""
+    path=STATE/'qualification.json'
+    try:fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW)
+    except FileNotFoundError:return {}
+    with os.fdopen(fd,'rb') as stream:
+        info=os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_uid!=0 or info.st_mode&0o077 or info.st_size>1024**2:
+            raise ValueError('Unsafe qualification admission')
+        data=json.load(stream)
+    if not isinstance(data,dict) or len(data)>100 or any(not ID.fullmatch(key) or not isinstance(row,dict)
+            or set(row)-{'reference'} for key,row in data.items()):
+        raise ValueError('Invalid qualification admission')
+    return data
+
+
+def queued_candidate(db,admitted=None):
+    if admitted is None:
+        return db.execute("SELECT * FROM jobs WHERE state='queued' ORDER BY rowid LIMIT 1").fetchone()
+    if not admitted:return None
+    keys=list(admitted)
+    return db.execute("SELECT * FROM jobs WHERE state='queued' AND id IN ("+','.join('?' for _ in keys)+") ORDER BY rowid LIMIT 1",keys).fetchone()
+
+
 def expire():
     cutoff=int(time.time())-7*86400
     with connect() as db:
@@ -218,6 +243,11 @@ def expire():
         if re.fullmatch(r'[a-f0-9]{32}\.pdb',path.name) and path.stem not in used:
             info=path.lstat()
             if stat.S_ISREG(info.st_mode) and info.st_nlink==1 and info.st_mtime<time.time()-2*86400:
+                path.unlink()
+    for path in (WEB/'sessions').iterdir():
+        if re.fullmatch(r'sess_[A-Za-z0-9,-]{20,128}',path.name):
+            info=path.lstat()
+            if stat.S_ISREG(info.st_mode) and info.st_nlink==1 and info.st_mtime<cutoff:
                 path.unlink()
 
 
@@ -250,15 +280,39 @@ def prepare(row, attempt):
             if response.url!=url or response.status!=200:
                 raise ValueError('Unexpected PDB download response')
             raw=response.read(64*1024**2+1)
-        if not 0<len(raw)<=64*1024**2 or not raw.lstrip().startswith(b'data_'):
+        if not 0<len(raw)<=64*1024**2 or not re.match(b'data_'+spec['structure_id'].encode()+rb'(?:\s|$)',raw.lstrip(),re.I):
             raise ValueError('Invalid deposited structure')
         name='source.cif'
     source=directory/name
     with source.open('xb') as out:out.write(raw)
     os.chmod(source,0o400)
     os.chown(source,user.pw_uid,user.pw_gid)
-    atomic(directory/'job.json',{'schema':'dreamm-staging-job/1','id':row['id'],'attempt':attempt,'spec':spec,
-                                'source':name,'sha256':hashlib.sha256(raw).hexdigest()})
+    payload={'schema':'dreamm-staging-job/1','id':row['id'],'attempt':attempt,'spec':spec,
+             'source':name,'sha256':hashlib.sha256(raw).hexdigest()}
+    approved=qualification_jobs().get(row['id'],{})
+    if approved.get('reference'):
+        if spec['mode'] not in ('M3','M4','M5'):raise ValueError('Unexpected qualification reference')
+        reference=Path(approved['reference']).resolve()
+        if Path('/extra/deployment/qualification') not in reference.parents:
+            raise ValueError('Qualification reference outside retained evidence')
+        meta=(reference/'checkpoint.json').read_bytes()
+        inventory=json.loads(meta)['files'];total=0
+        destination=directory/'reference';destination.mkdir(mode=0o700)
+        for filename,pin in inventory.items():
+            if not isinstance(filename,str) or not re.fullmatch(r'[A-Za-z0-9_./-]+',filename) or any(p in ('','..','.') for p in filename.split('/')):
+                raise ValueError('Invalid reference filename')
+            path=reference/filename
+            if path.is_symlink() or reference not in path.resolve().parents:raise ValueError('Unsafe reference file')
+            raw_file=path.read_bytes();total+=len(raw_file)
+            if total>32*1024**2 or pin!={'bytes':len(raw_file),'sha256':hashlib.sha256(raw_file).hexdigest()}:
+                raise ValueError('Qualification reference integrity failed')
+            target=destination/filename;target.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
+            target.write_bytes(raw_file);target.chmod(0o600);os.chown(target,user.pw_uid,user.pw_gid)
+        (destination/'checkpoint.json').write_bytes(meta);(destination/'checkpoint.json').chmod(0o600)
+        os.chown(destination/'checkpoint.json',user.pw_uid,user.pw_gid)
+        for parent,folders,_ in os.walk(destination):os.chown(parent,user.pw_uid,user.pw_gid)
+        payload['qualification_reference_sha256']=hashlib.sha256(meta).hexdigest()
+    atomic(directory/'job.json',payload)
     os.chmod(directory/'job.json',0o400)
     os.chown(directory/'job.json',user.pw_uid,user.pw_gid)
     receipts=directory/'runtime-receipts'
@@ -281,6 +335,20 @@ def size(directory):
             info=item.lstat()
             if not stat.S_ISLNK(info.st_mode):total+=info.st_size
     return total
+
+
+def stage_for_commands(commands):
+    for words in commands:
+        if not words:continue
+        executable=Path(words[0]).name
+        for name,label in [('hhblits','Conservation — HHblits search'),('julia','ExProSE conformation generation'),
+                           ('mkdssp','DSSP secondary structure'),('msms','MSMS solvent-excluded surface'),
+                           ('freesasa','Accessible surface calculation')]:
+            if executable==name:return label
+        if executable=='java':
+            if any('ProtDCal' in word or 'WclqFinish' in word for word in words[1:]):return 'ProtDCal descriptors'
+            if any('prank' in word.lower() for word in words[1:]):return 'P2Rank pocket prediction'
+    return 'Scientific workflow'
 
 
 def execute(row):
@@ -319,21 +387,14 @@ def execute(row):
                 cgroup=Path('/sys/fs/cgroup')/group.lstrip('/')
                 if Path('/sys/fs/cgroup/system.slice') not in cgroup.parents:
                     raise RuntimeError('Unexpected worker cgroup')
-                stage='Scientific workflow'
                 commands=[]
                 try:
                     for pid in (cgroup/'cgroup.procs').read_text().split():
-                        try:commands.append(Path('/proc',pid,'cmdline').read_bytes().replace(b'\0',b' ').decode(errors='replace'))
+                        try:commands.append([v.decode(errors='replace') for v in Path('/proc',pid,'cmdline').read_bytes().split(b'\0') if v])
                         except FileNotFoundError:pass
                 except FileNotFoundError:
                     continue
-                for needle,label in [('hhblits','Conservation — HHblits search'),('ProtDCal','ProtDCal descriptors'),
-                                     ('julia','ExProSE conformation generation'),('p2rank','P2Rank pocket prediction'),
-                                     ('mkdssp','DSSP secondary structure'),('msms','MSMS solvent-excluded surface'),
-                                     ('freesasa','Accessible surface calculation')]:
-                    if any(needle in command for command in commands):
-                        stage=label
-                        break
+                stage=stage_for_commands(commands)
                 with connect() as db:
                     db.execute("UPDATE jobs SET stage=? WHERE id=? AND attempt=? AND state='running'",(stage,row['id'],attempt))
                 counters={}
@@ -362,15 +423,17 @@ def scheduler():
                 next_expiry=time.monotonic()+3600
             if not Path('/extra/deployment/install-full.complete').is_file():
                 continue
-            if not (STATE/'scientific-admission.enabled').is_file():
+            admitted=None if (STATE/'scientific-admission.enabled').is_file() else qualification_jobs()
+            if admitted=={}:
                 continue
             if not os.path.ismount('/extra') or memory_available()<14*1024**3 or shutil.disk_usage(ROOT).free<MIN_FREE+JOB_BYTES:
                 continue
             with connect() as db:
-                row=db.execute("SELECT * FROM jobs WHERE state='queued' ORDER BY rowid LIMIT 1").fetchone()
+                row=queued_candidate(db,admitted)
             if row:execute(row)
         except Exception as error:
             print('Scheduler stopped safely:',type(error).__name__,flush=True)
+            FAILED.set()
             STOP.set()
 
 
@@ -426,6 +489,7 @@ def main():
         worker.join(timeout=45)
         SOCKET.unlink(missing_ok=True)
     if worker.is_alive():raise RuntimeError('Worker cleanup incomplete')
+    if FAILED.is_set():raise RuntimeError('Scheduler failure; supervised restart required')
 
 
 if __name__=='__main__':

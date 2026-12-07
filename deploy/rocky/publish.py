@@ -24,6 +24,9 @@ def viewer_membrane(raw, adapter):
         chain=source['auth_chain'] if source else loc['chain']
         number=source['auth_seq'] if source else loc['resnum']
         insertion=source['insertion_raw'] if source else loc['insertion']
+        if insertion is None or (source and source.get('label_chain') is not None and insertion in ('.','?')):
+            assert not loc['insertion'].strip(), 'Unknown author insertion marker has a nonblank prepared code'
+            insertion=''
         key=(chain.strip(),str(number)+insertion.strip())
         assert key not in bound, 'Ambiguous author residue label'
         bound[key]=loc
