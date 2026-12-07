@@ -32,7 +32,7 @@ units require the mount and test `ConditionPathIsMountPoint=/extra`.
 | Location | Purpose |
 | --- | --- |
 | `/extra/uniclust30_2018_08` | Exact unpacked database; read-only inside workers |
-| `/extra/deployment/standalone` | Full checkout of the approved scientific commit |
+| `/extra/deployment/standalone` | Full checkout of this deployment branch; `dev` remains the approved scientific baseline |
 | `/extra/deployment/runtime-v1.1` | Documented Full installation, pinned archives and build receipts |
 | `/extra/deployment/scientific.json` | Installer-generated configuration |
 | `/opt/dreamm/web/v1` | Root-owned application snapshot |
@@ -65,8 +65,18 @@ cd /extra/deployment/standalone
 ```
 
 Dependency acquisition and native builds use the established version locks.
-No OLD-VM executable or installed environment is copied. Installed science is
-not qualified on Rocky merely because download or installation succeeds.
+No OLD-VM executable or installed environment is copied. Installation and native
+scientific acceptance are recorded separately below.
+
+Installed versions are Python 3.14.10, Temurin Java 21.0.13+9 LTS, Julia
+1.10.13 and P2Rank 2.5.1. The original ProtDCal 470+29 implementation, vendor
+MSMS, MoleculeKit, HH-suite and scientific locks are retained. The corrected CLI
+has SHA-256 `cc21991b581917ccf6708b3e3fbbbd82d6d432c54e76fed1e2123613c95f2c67`.
+The original installed CLI is retained privately; comparison of all 79 archive
+members found only the charge-stage path adapter changed. Runtime manifest
+SHA-256 is `063fc6c0b95c98c3492c25e44bf43b18e04cd91f7b74311480ccfec2418ed739`;
+generation manifest SHA-256 is
+`7cd4fd8e237c64b0731bce8a6099b3f79be28c3573812a045b9849be37e33904`.
 
 Rocky's `bzip2-libs-1.0.8-11.el9.x86_64` uses the `libbz2.so.1` soname, while
 the unchanged pinned DSSP 3.0 binary requests `libbz2.so.1.0`. The versioned
@@ -83,6 +93,12 @@ After the documented installer succeeds, run the root-owned
 seal the shared scientific files, and create the worker-readable deployment
 configuration. Ordinary CLI configuration remains private to the installer user.
 
+Completed installation and qualification leave approximately 25 GiB free on
+`/extra` and 26 GiB on the system disk. This meets the initial 20 GiB admission
+floor, but leaves limited capacity for retained jobs. The database alone occupies
+86.38 GiB. Keep serial admission and the retention policy; enlarge the data volume
+before accumulating large results or admitting jobs with larger scratch budgets.
+
 ## Queue and execution boundary
 
 The root coordinator accepts only the existing bounded
@@ -96,7 +112,7 @@ Workers run as the separate non-login `dreamm-worker` user in fixed systemd
 template units. They have no network, privileges, host home directories, other
 jobs or queue/publication access. Their scientific code, runtime and database
 are read-only. Only the current job and private temporary files are writable.
-The unchanged CLI receives validated input bytes and fixed administrator-owned
+The scientific CLI receives validated input bytes and fixed administrator-owned
 configuration.
 
 Initial limits are 12 GiB RAM, zero cgroup swap, 15 CPU equivalents, 512 tasks,
@@ -113,7 +129,9 @@ checkpoints retained; they are never automatically duplicated.
 
 Scientific admission additionally requires the root-owned
 `queue/scientific-admission.enabled` marker. Keep it absent until runtime
-configuration and scientific staging acceptance are ready.
+configuration and scientific staging acceptance are ready. Qualification completed
+with only named acceptance jobs admitted; the general marker remains absent and
+the private qualification allowlist is empty afterward.
 
 ## Web staging and SELinux
 
@@ -139,6 +157,15 @@ unit. After that unit stops, the root broker promotes only bounded, hash-verifie
 regular files using no-follow file descriptors. Scientific parsing never runs as
 root. Failed parsing leaves the scientific outputs private for diagnosis.
 
+The dedicated PHP-FPM unit also has a read-only system view and can write only
+its socket/log directories and private sessions, uploads and temporary files.
+Published results and static resources are read-only to PHP. Scientific runtime,
+jobs and queue files are inaccessible to PHP. The four original manual/video/
+compound/dataset resources were migrated as read-only data, checked against the
+retained inventory, and retrieved through HTTPS with matching hashes. A fixed
+Apache alias list sends historical download routes to the sole front controller;
+arbitrary PHP filenames remain denied.
+
 The `dreamm_queue.te` SELinux module grants the PHP domain Unix-stream
 `connectto` access to the coordinator's service domain. Filesystem access is
 still limited by the specifically labelled, root:apache queue directory/socket,
@@ -158,6 +185,30 @@ and the private job logs to diagnose failures. A restart stops bound jobs and
 preserves their checkpoints. Do not edit a running attempt, delete its lifetime
 lock, force claims or rerun expensive completed stages without verified inputs.
 
+For planned maintenance, close admission and let an active job finish before
+stopping `dreamm-coordinator`. An unexpected coordinator restart terminates its
+bound worker tree and marks that attempt failed, preserving its checkpoints.
+Resume only after verifying stage inputs and completion evidence; there is no
+automatic scientific retry. A publication-only failure can be repaired through
+[`rebuild_publication.py`](rebuild_publication.py) in the same unprivileged job
+unit after verifying the completed scientific artifact manifest. Never run its
+scientific parsers as root. The temporary unit override must be removed afterward.
+
+Back up SQLite using its online backup API, together with the corresponding
+private job/publication data and configuration, before major maintenance. An
+integrity-checked local SQLite acceptance backup exists under
+`/var/lib/dreamm-deployment`; this is not an off-VM disaster-recovery backup.
+An automated off-VM backup destination and restore policy are not yet configured.
+Preserved failed qualification attempts are administrator evidence outside the
+normal job-retention tree, and need explicit review before eventual removal.
+Journald is bounded to 512 MiB persistent/128 MiB runtime and 14 days; distribution
+log rotation covers Apache. Recovery keys, session cookies and scientific request
+bodies must not be added to operational logs or Git.
+
+Apply OS updates while jobs are idle. After a reboot, verify the UUID-backed
+`/extra` mount, enforcing SELinux, key-based SSH/sudo, service health and the DSSP
+library compatibility receipt. Keep admission closed if any check fails.
+
 SSH password and keyboard-interactive authentication and direct root login were
 disabled only after a successful key login and sudo check. A timed rollback was
 armed during the change and cancelled after a fresh successful check.
@@ -166,7 +217,7 @@ armed during the change and cancelled after a fresh successful check.
 
 The five real PHP-to-socket submission paths, CSRF, cross-session rejection,
 queued-result protection and idempotency passed over verified loopback TLS.
-Ten focused coordinator/publication checks passed locally. Frozen M2 multichain/insertion
+Eleven focused coordinator/publication checks passed locally. Frozen M2 multichain/insertion
 and M5 empty/positive exports passed the new publication/viewer adapter, retaining
 the original ZIP bytes and all artifact hashes. These are adapter tests.
 
@@ -177,8 +228,36 @@ Python 3.14.10, Java 21, P2Rank 2.5.1 and Julia 1.10.13, preserving the scientif
 locks. Fresh actual classifier inference on the four retained feature controls
 matched all 2,168 raw labels and all 88 final calls/terminal flags, with 727
 ordered features. This is fixed-feature qualification, not four new full runs.
-Native Rocky M1–M5, fresh HHblits, complete publication/retrieval and final service recovery must
-be recorded from actual subsequent acceptance results.
+All five modes subsequently completed through actual HTTPS submission, PHP,
+the Unix socket, an isolated scientific worker and authenticated result retrieval:
+
+| Mode / fixture | Analysis frames | Reference membrane calls | Ranked sites | Verified downloads |
+| --- | ---: | ---: | ---: | ---: |
+| M1 / 1RLW | 1 | 7 | Not applicable | 5 |
+| M2 / two-chain 1PGA test with duplicate numbering and B11A | 1 | 9 | Not applicable | 5 |
+| M3 / deposited 2KS4 | 20 | 11 | 6 | 50 |
+| M4 / local 2KS4 ensemble | 20 | 11 | 6 | 50 |
+| M5 / 1RLW, two additional conformations, `-w 0.4` | 3 | 7 | 1 | 16 |
+
+M1 and M2 used fresh HHblits. M3/M4 reused the exact validated, hash-verified
+2KS4 M1 reference and Conservation vector, while preparation, P2Rank, filtering,
+ESSA, clustering and exports executed natively on Rocky. M5 reused the newly
+completed 1RLW M1 reference and generated two new conformations with Julia;
+preparation, P2Rank and downstream analysis then executed on all three frames.
+The default P2Rank profile was recorded for these acceptance cases. M3 and M4
+each retained all 20 frame-specific ESSA files. The M5 site occurs in two of
+three frames; ESSA was calculated for the two frames with eligible interface
+pockets, as required by the established workflow. This is a computational site,
+not evidence of experimental binding or thermodynamic occupancy.
+
+The M2 preparation/export preserves 112 residues across chains A/B and the B11A
+insertion code. Its 96 raw labels and nine final calls/flags match the retained
+qualification result exactly; all 55,888 descriptor values and the Conservation
+vector agree numerically. Every mode passed artifact SHA-256, ZIP CRC, frame/residue viewer
+mapping, authorized downloads and cross-session denial. These fixtures qualify
+the tested Rocky execution paths; they do not establish new accuracy claims for
+other protein classes or every possible input size. No performance or load
+benchmark was conducted.
 
 Fresh Rocky M1/1RLW completed through web submission and isolated execution:
 126 residues, 95 raw labels identical to the control, and seven byte-identical
@@ -189,6 +268,13 @@ changing any raw or final prediction. This remains the known 15-thread search
 repeatability limitation. Accepted roundoff differences are recorded, not tuned.
 Publication was resumed from the completed artifacts after correcting the viewer's
 handling of mmCIF null insertion markers; no scientific stages were repeated.
+
+Initial configuration permissions, DSSP loader compatibility and the M2 path
+assumption failed before scientific completion and were corrected explicitly;
+their diagnostic evidence is preserved. No failed stage was represented as a
+negative scientific prediction. The classifier, scaler, 727 feature order,
+167 zero-filled columns, residue conversions and scientific algorithms were not
+changed by deployment fixes.
 
 ## Reproducible configuration
 
@@ -224,3 +310,17 @@ The updated guest reports MDS and MMIO stale-data microcode limitations and a
 vulnerable speculative-store-bypass status. No mitigation was disabled. Guest
 application changes do not establish that the cloud host's microcode or SMT
 configuration is safe.
+
+Final acceptance restarted the coordinator, PHP-FPM and Apache normally, without
+manual socket relabelling. All five completed jobs retained their status, rendered
+results and hash-identical downloadable archives; cross-session requests remained
+denied. A new session recovered M5 through its private recovery key. SELinux
+stayed enforcing with no new AVC denials. The root-private SQLite backup passed
+`quick_check`. No scientific worker or temporary publication unit override remained.
+The effective firewall on both interfaces retained SSH/DHCPv6 only; the sole
+web listener stayed `127.0.0.1:8443`. General admission remained closed.
+
+Before public cutover, obtain owner authorization for DNS/public exposure and a
+publicly trusted production certificate. Resolve or explicitly assess the cloud
+host mitigation limitations and define off-VM backup/restore arrangements. No
+OLD-VM, DNS, public Git branch, tag or release was changed by this deployment.

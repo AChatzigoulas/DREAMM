@@ -1,6 +1,6 @@
 # DREAMM web compatibility inventory
 
-Evidence is the retained `app.tar.gz` under `var/www/html/dreamm/`, read as bounded text and metadata. No legacy web files were executed or installed. See the [source-anchored audit](../../docs/DREAMM_ARCHITECTURE_AUDIT.md) and [science contract](../../docs/DREAMM_SCIENTIFIC_CONTRACT.md).
+Historical evidence is the retained `app.tar.gz` under `var/www/html/dreamm/`, read as bounded text and metadata. No legacy web files were executed or installed during that audit. Its detailed source audit remains in the private project evidence, outside this checkout. See the current [scientific usage guide](../../USAGE.md) and [deployment record](../../deploy/rocky/README.md).
 
 | Legacy mode and POST | Actual branches and outputs | New workflow |
 | --- | --- | --- |
@@ -8,7 +8,12 @@ Evidence is the retained `app.tar.gz` under `var/www/html/dreamm/`, read as boun
 | M2 `upload2.php`, `fileToUpload` | PDB, 10,000,000-byte handler limit, no chain UI. Original uploaded bytes can contain multiple models. The classifier uses model 0. | Keep original bytes and report source model count. No uploaded-chain field. |
 | M3 `upload3.php`, `nmr`, `chains` | PDB ID with optional chains, first-model classifier then uploaded-style ensemble worker. Legacy raw-PDB dependency did not reliably match ID ingestion. | Worker resolves full-model mmCIF and confirms the ensemble. Analyze all supplied models. |
 | M4 `upload4.php`, `fileToUpload2` | PDB upload and ensemble analysis. Legacy size check referred to the wrong field. One-model PDB is valid. | Same byte bound as M2, balanced PDB models, no uploaded-chain field. |
-| M5 `upload5.php`, `exprose`, `chains`, `nconfs` | PDB ID, optional chains, documented 1–50. Legacy count was ambiguous. Generation and subsequent pocket analysis use different settings and artifacts. | Explicit additional count and total including model 0. Show fixed approved method settings. Leave runtime admission, including the unresolved singleton-generation edge, to the coordinator. |
+| M5 `upload5.php`, `exprose`, `chains`, `nconfs` | PDB ID, optional chains, documented 1–50. Legacy count was ambiguous. Generation and subsequent pocket analysis use different settings and artifacts. | Explicit 1–50 additional count and total including model 0. Show fixed approved method settings. Runtime admission remains separate from input validation. |
+
+Rocky staging now executes all five modes through the installed standalone CLI;
+see the [deployment record](../../deploy/rocky/README.md). Native acceptance used
+M5 with two additional conformations. Earlier standalone evidence covers singleton
+generation; this does not establish a fresh Rocky test of every admitted count.
 
 Root PHP inventory (18): `index.php` and byte-identical `index-old.php`; five `upload*.php`; three `queued*.php`; three `waiting*.php`; `busy.php`; `downloads.php`, `downloads2.php`, `download_results.php`, `download_datasets.php`. No authenticated session was used. `time.txt`, second-resolution labels, `pdb_code`, `chains`, `time`, `nconfs` and raw predictor `outpt` carried queue/result state. M1/M2 prediction on GET was a side effect. M3–M5 used the ensemble result page, despite nearly identical JSmol page code. The downloader preferred ZIP over CSV and ran unrelated cleanup. New GETs are read-only. Legacy POST field adapters require the new session and CSRF token. Old result identifiers and raw result query strings confer no access. New job IDs on legacy result URLs redirect through the protected job route.
 
