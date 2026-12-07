@@ -25,7 +25,7 @@ distribution security updates.
 
 The 120 GiB `/dev/vdb` holds ext4, labelled `dreamm-data`, UUID
 `62b9ec22-65a3-48fd-ba03-facb1cc39033`. It is mounted at `/extra` with
-`nodev,nosuid`, a 1% filesystem reserve and a UUID-based fstab entry. Persistence
+`nodev,nosuid`, a 5 GiB root-only filesystem reserve and a UUID-based fstab entry. Persistence
 was verified after reboot. The underlying mountpoint has mode 000. Application
 units require the mount and test `ConditionPathIsMountPoint=/extra`.
 
@@ -70,10 +70,14 @@ scientific acceptance are recorded separately below.
 
 Installed versions are Python 3.14.10, Temurin Java 21.0.13+9 LTS, Julia
 1.10.13 and P2Rank 2.5.1. The original ProtDCal 470+29 implementation, vendor
-MSMS, MoleculeKit, HH-suite and scientific locks are retained. The corrected CLI
-has SHA-256 `cc21991b581917ccf6708b3e3fbbbd82d6d432c54e76fed1e2123613c95f2c67`.
-The original installed CLI is retained privately; comparison of all 79 archive
-members found only the charge-stage path adapter changed. Runtime manifest
+MSMS, MoleculeKit, HH-suite and scientific locks are retained. The current CLI
+has SHA-256 `acbf8cedf063ae4567b6030af3bbaf40403b9d52fec7a8b4b11a04c5bc30e23f`.
+The preceding compatibility CLI and original installation are retained privately.
+This resource-policy revision changes receipt transport, receipt-aware completion
+checks and remaining-stage deadline accounting; it does not change scientific
+calculations. Only the receipt helper's first-party source pin changes in
+`core-sources.json`; third-party, model, database and feature pins are unchanged.
+Runtime manifest
 SHA-256 is `063fc6c0b95c98c3492c25e44bf43b18e04cd91f7b74311480ccfec2418ed739`;
 generation manifest SHA-256 is
 `7cd4fd8e237c64b0731bce8a6099b3f79be28c3573812a045b9849be37e33904`.
@@ -93,11 +97,40 @@ After the documented installer succeeds, run the root-owned
 seal the shared scientific files, and create the worker-readable deployment
 configuration. Ordinary CLI configuration remains private to the installer user.
 
-Completed installation and qualification leave approximately 25 GiB free on
-`/extra` and 26 GiB on the system disk. This meets the initial 20 GiB admission
-floor, but leaves limited capacity for retained jobs. The database alone occupies
-86.38 GiB. Keep serial admission and the retention policy; enlarge the data volume
-before accumulating large results or admitting jobs with larger scratch budgets.
+The database alone occupies 86.38 GiB. Storage remaining after swap and current
+qualification is recorded in the private resource-policy receipts. The system
+disk retains more than 8 GiB free. On `/extra`, filesystem reserved blocks protect
+5 GiB from unprivileged writers; `df`'s available space excludes that reserve.
+There is no fixed 8 GiB job-scratch allocation or 20 GiB admission floor. Large
+retained jobs can still exhaust this 120 GiB data volume, so apply retention and
+add capacity when real job sizes require it.
+
+## Encrypted system-disk swap
+
+[`configure_resources.py`](configure_resources.py) provisions an 18 GiB,
+preallocated, root-only `/var/lib/dreamm-swap/swap.img` on the system disk, never
+on `/extra`. It retains at least 8 GiB free and uses the existing systemd
+cryptsetup/fstab machinery with a random `/dev/urandom` key on every activation.
+The mapping is AES-XTS with a 256-bit key; no persistent key file is created.
+`vm.swappiness=60` remains a balanced reclaim policy. The 16 GiB shared worker
+swap ceiling leaves approximately 2 GiB of the 18 GiB swap for other services.
+
+[`swap_direct_io.py`](swap_direct_io.py), installed as a cryptsetup
+[`ExecStartPost`](swap-direct-io.conf), verifies the exact backing file and
+enables loop direct I/O before swap activation. The small acceptance probe found
+that buffered loop I/O could otherwise trigger an early memcg OOM while writing
+swap. Direct I/O removes that recursive page-cache charge. Failure to enable it
+fails the crypto activation instead of silently using the unsafe buffered path.
+Only the official Rocky `cryptsetup` command package was added; no scheduler or
+new resident daemon was introduced.
+
+Swap may hold scientific data for the current boot. Encryption protects its
+on-disk contents; privileged live-memory access and a hypervisor that captures
+RAM remain outside that guarantee. Keys are discarded on deactivation/reboot,
+so this configuration does not support hibernation. The backing directory/file
+are mode 0700/0600. Worker core dumps are disabled. `crypttab`, `fstab`, the
+cryptsetup drop-in and the swappiness sysctl provide persistent activation.
+Journald's `SystemKeepFree=8G` also protects system-disk headroom.
 
 ## Queue and execution boundary
 
@@ -106,26 +139,61 @@ The root coordinator accepts only the existing bounded
 Only root and the PHP Unix identity can connect. Per-job capabilities are hashed,
 idempotency keys are bound to their input, and uploaded files are bound to the
 capability and source hash. The queue retains a process-lifetime lock and uses
-SQLite transactions. There is one heavy worker at a time.
+SQLite transactions. There are at most two complete scientific jobs at a time,
+with atomic claims before worker threads start. A third job stays queued.
 
-Workers run as the separate non-login `dreamm-worker` user in fixed systemd
-template units. They have no network, privileges, host home directories, other
+Workers use a distinct systemd DynamicUser identity for each job in fixed systemd
+template units. The coordinator writes a short, explicit per-job identity name
+under `/run/systemd/system`; implicit template identities are not unique.
+[`units-tmpfiles.conf`](units-tmpfiles.conf) creates that standard runtime unit
+directory at boot. Ownership is handed off only after input preparation, and
+retained files are sealed back to root after the unit stops, protecting against
+UID recycling. Workers have no network, privileges, host home directories, other
 jobs or queue/publication access. Their scientific code, runtime and database
 are read-only. Only the current job and private temporary files are writable.
 The scientific CLI receives validated input bytes and fixed administrator-owned
 configuration.
 
-Initial limits are 12 GiB RAM, zero cgroup swap, 15 CPU equivalents, 512 tasks,
-8 GiB sampled scratch and an eight-hour total deadline. Stage deadlines remain
-explicit. HHblits retains its original 15-thread invocation. Ensemble numerical
-thread settings come from the validated standalone profile.
+The shared [`dreamm-science.slice`](dreamm-science.slice) enforces:
 
-Admission checks actual available RAM (14 GiB minimum for this reservation) and
-reserves 12 GiB of data-volume headroom plus the 8 GiB job budget. Five-second
-monitoring aborts on critical host RAM, new host OOM events, storage exhaustion,
-scratch excess or a deadline. Unit lifetime binding stops the complete worker
-when its coordinator fails. Interrupted attempts become failed with their
-checkpoints retained; they are never automatically duplicated.
+| Resource | Current policy |
+| --- | --- |
+| CPU | 15 equivalents aggregate; equal per-job CPU weights, no individual quota |
+| RAM | 12 GiB soft reclaim threshold; 13 GiB hard aggregate ceiling |
+| Swap | 16 GiB aggregate; no individual ceiling below the shared pool |
+| Tasks | 512 per worker; 1,024 in the pool |
+| Total scientific duration | 24 hours per job |
+| Stage deadlines | Up to 24 hours, always bounded by the remaining total deadline |
+| Scratch/files | Available data capacity; no fixed per-job scratch/file-size ceiling |
+
+A single job can borrow the whole pool. Two runnable jobs share CPU by weights,
+and unused CPU/memory is available to the other job; there is no fixed 50/50
+partition. The RAM cap leaves approximately 2.36 GiB physical RAM outside the
+scientific pool. The coordinator retains its separate 512 MiB/64-task limits.
+HHblits still uses exactly 15 threads and its original scientific arguments.
+Qualified tool-local JVM heaps also remain unchanged: 4 GiB for ProtDCal,
+256 MiB for its small serialization helper, and 2 GiB for P2Rank. These are
+application heap limits, not per-job RAM partitions. A larger tool-specific
+allocation may still fail explicitly; this policy does not claim unlimited
+scientific capacity or qualification of different JVM invocations.
+
+Admission replaces the former 14 GiB host-RAM check with shared RAM/swap
+headroom, host available memory, and clean inactive file-cache reclamation.
+The small startup checks require 512 MiB memory headroom and 256 MiB writable
+data capacity above the kernel reserve, rather than a prediction of total job
+size. Jobs report the actual gate when they must wait. Worker `/tmp` and
+`/var/tmp` bind to their own `/extra` scratch directory, protecting the system
+disk. Privileged publication also checks the 5 GiB physical reserve while copying.
+
+Five-second monitoring selects one offender if host RAM or writable storage
+becomes critical. Each worker uses `OOMPolicy=kill`; the parent is not an OOM
+group. A leaf OOM stops that job tree, not both jobs. The old global host-OOM
+counter abort rule is removed. Storage pressure is handled once per incident,
+so a retained failed job does not automatically cause a second job's termination.
+Unit lifetime binding still stops workers if their coordinator fails. Interrupted
+attempts become failed with checkpoints retained; they are not automatically
+duplicated. Finite VM capacity can still cause a legitimate resource-limited
+failure, and swap does not provide the performance of additional physical RAM.
 
 Scientific admission additionally requires the root-owned
 `queue/scientific-admission.enabled` marker. Keep it absent until runtime
@@ -138,16 +206,15 @@ their own reference prediction. No frozen qualification reference is injected.
 Authenticated queued-job status reports the actual admission gate: administrator
 disablement, incomplete installation, missing data mount, active worker, RAM or
 storage shortage, or readiness for the next check. Scheduling uses the same
-gate function and unchanged thresholds. At manual enablement, 14.69 GiB RAM and
-25.37 GiB data space were available, exceeding the 14/20 GiB admission floors.
-The first normal queued M1 started immediately; later jobs waited for that worker.
+gate function and the shared resource policy above. The initial manual-admission
+correction used the former thresholds; those have now been superseded.
 
 ## Manual admission and upload correction
 
 The original three manual submissions had been queued solely because the general
 admission marker was absent. M1 and M3 completed once general admission was
 enabled, without a qualification allowlist or injected reference. Their execution
-remained serial and used the unchanged safety limits. Queued pages and polling
+initially remained serial under the former safety policy. Queued pages and polling
 now show the shared admission check's concrete reason instead of a generic wait.
 
 M2/M4 now accept `.pdb`, `.cif` and `.mmcif`. PHP preserves the original bytes
@@ -173,15 +240,67 @@ by PHP; an incomplete atom-site table was rejected by the scientific reader
 before any calculation. Ten focused coordinator tests and PHP upload/status
 tests cover the changed contract and unchanged admission boundaries.
 
-The separate original manual PDB job passed source/preparation/feature extraction
-and reached inference, but failed while retaining its scaling receipt:
-`RESOURCE_LIMIT: chunking requires the pinned O95425-2 fixture`. The existing
-[`receipt_chunks.py`](../../src/dreamm_m1/receipt_chunks.py) restricts oversize
-receipts for other inputs. This is a format-independent output-storage defect,
-not invalid PDB chemistry or blocked admission. Its failed attempt and feature
-checkpoint are preserved; it was not rerun or marked scientifically complete.
-Generalizing that receipt policy and recovering this job remain separate work;
-the scientific CLI/model and receipt policy were not modified by the upload fix.
+The original manual PDB initially failed at scaling-receipt storage after feature
+extraction. The resource-policy work below resolves that defect without rerunning
+its preparation, HHblits, ProtDCal or other completed upstream calculations.
+
+## General receipts and verified recovery
+
+[`receipt_chunks.py`](../../src/dreamm_m1/receipt_chunks.py) now accepts every
+valid source SHA-256. It preserves the existing schema, physical 8 MiB parts,
+ordering, complete file-set checks, per-part and whole-file hashes, and an atomic
+completion index. The former protein allowlist and 64 MiB logical ceiling are
+removed. Logical sizes remain bounded by the caller's work/resource budget.
+Existing large, unchunked feature checkpoints are streamed without rewriting.
+The iterator validates bounded blocks; existing JSON consumers materialize the
+verified result without an explicit second full reassembly buffer. Monolithic JSON
+consumers still need memory proportional to their matrix; cgroup limits remain
+the final practical constraint, not a promise of unlimited input capacity.
+
+The modern completion checks understand chunked scaling receipts. Remaining
+ensemble-stage deadlines are clipped to the time left after reference prediction.
+No feature, numerical precision, scaler, classifier or postprocessing rule changes.
+
+[`recover_inference.py`](recover_inference.py) is an administrator-only
+continuation through the same job unit and publication path. Authorization binds
+the old attempt, exact run receipt and complete feature-checkpoint hash. The
+original checkpoint verifier rechecks scientific inputs, residue mappings and
+ordered features before original-model inference. Failed logs/partial predictions
+are retained under that job's recovery history. The queue retains its existing
+job ID/capability, assigns a new fenced attempt, and records the continuation's
+application and upstream hashes. No public request can supply a recovery path.
+
+The recovered PDB has 1,256 residues, 793 eligible rows and 11 final calls.
+Seventy-six upstream files were verified unchanged; only inference and export
+completion executed. The ZIP passed CRC and all published artifacts passed SHA-256.
+
+Focused resource acceptance verified:
+
+- 18 GiB encrypted swap and its direct-I/O activation hook survived reboot,
+  with 8.39 GiB root space free. The shared slice, temporary unit directory,
+  enforcing SELinux, private listener and general admission were verified after
+  boot. Existing authenticated results/downloads remained available and another
+  session was denied. No workers or temporary acceptance overrides remained.
+- A 128 MiB disposable cgroup used 48,607,232 bytes of encrypted swap under a
+  48 MiB soft threshold. A separate 64 MiB/no-swap probe produced a job-local
+  OOM; the independent scientific unit survived and subsequently completed.
+- Two real native inference continuations overlapped under distinct UIDs and
+  shared limits. Peer files, `/proc` access, signals, host writes, queue reads
+  and network address families were denied. Per-worker CPU/memory/swap limits
+  were unpartitioned; the parent enforced the aggregate pool. A third queued
+  submission stayed queued while both slots were occupied.
+- Frozen O95425-2 reproduced all 1,544 raw labels and 69 calls/flags; its
+  24,501,090-byte scaling receipt was byte-identical to the retained native
+  result (`37485692f6e097304ab74787193535debea11d6f4c270abff209dff61e9fdb64`).
+  No upstream feature stage was repeated.
+- Two small full 1RLW runs completed during queue qualification with seven calls.
+  Initial pre-science identity/receipt-compatibility failures were preserved and
+  corrected; they were not reported as scientific-empty results. No large native
+  feature/ensemble benchmark, load test or performance comparison was conducted.
+- Four focused receipt tests cover ordinary/oversized receipts, the previous
+  fixture, output beyond 64 MiB, legacy unchunked checkpoints, corruption,
+  source mismatch, extra files and resource-budget failures. Eleven coordinator
+  tests cover dynamic admission, two-slot claims and fencing.
 
 ## Web staging and SELinux
 
@@ -228,7 +347,8 @@ Terminal web jobs, their publications and inactive sessions expire after seven d
 uploads expire after two days. The retention code covers only this deployment's
 job/upload roots. Retained qualification evidence, the source database, runtime
 and administrator receipts are excluded. When space is insufficient, new jobs
-stay queued. PHP uploads preserve the same 12 GiB free-space floor.
+stay queued with an explicit reason. PHP uploads require a small 64 MiB usable
+buffer plus their input size above the kernel-enforced filesystem reserve.
 
 Inspect `journalctl -u dreamm-coordinator`, `systemctl status dreamm-job@<id>`
 and the private job logs to diagnose failures. A restart stops bound jobs and
@@ -349,7 +469,7 @@ data mount. The fstab `nofail` preserves administrative boot access while these
 guards prevent application writes to the underlying system disk.
 
 Before qualification, leave the scientific-admission marker absent. Enabling
-that marker permits execution only through the serial admission and monitoring
+that marker permits execution only through the two-slot admission and monitoring
 checks above. Public exposure and DNS cutover require separate owner approval.
 During acceptance, a root-owned private `queue/qualification.json` can admit
 specific job IDs while the general marker remains absent. Its optional frozen

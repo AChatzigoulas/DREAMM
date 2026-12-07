@@ -51,7 +51,7 @@ P2Rank predictor PDB frames, with explicit source-to-prepared mappings, while th
 original mmCIF remains in the scientific evidence.
 
 Queued jobs report whether execution is administratively disabled, waiting for
-the active job, awaiting safe RAM/storage headroom, or ready for the next check.
+both worker slots, awaiting safe shared RAM/swap or storage headroom, or ready for the next check.
 The administrator can enable private scientific admission independently of public
 HTTP/HTTPS exposure. See the [deployment record](../../deploy/rocky/README.md).
 

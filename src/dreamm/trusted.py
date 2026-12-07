@@ -22,7 +22,9 @@ def validate_results(work,config):
     for name in ('adapter_map.json','unscaled.json','join.json','prepared.pdb','charges.pqr','python-features.csv',
             'output.hhm','query.json','conservation.json','descriptors/Outputs/reference/complete_AA.txt','checkpoint.json'):
         require((extraction/name).is_file(),'LOCAL_OUTPUT_INVALID','missing scientific artifact: '+name)
-    for name in ('membrane.csv','scaling.json','labels.json','bridge.json','complete.json'):
+    from dreamm_m1.receipt_chunks import read_scientific_receipt
+    read_scientific_receipt(prediction/'scaling.json',fixture_sha256=config['source_sha256'])
+    for name in ('membrane.csv','labels.json','bridge.json','complete.json'):
         require((prediction/name).is_file(),'LOCAL_OUTPUT_INVALID','missing inference artifact: '+name)
     residues=residue_rows({'adapter_map':_read(extraction/'adapter_map.json')})
     membrane=_read(prediction/'membrane.csv')
@@ -39,7 +41,7 @@ def validate_results(work,config):
         'mode':config.get('mode','M1'),
         'source_sha256':config['source_sha256'],'chain_selection':config.get('chains'),
         'runtime_profile':'modern','execution_boundary':'trusted-local',
-        'fresh_feature_extraction':True,'residues':len(residues),'eligible_residues':len(labels),
+        'fresh_feature_extraction':not config.get('resumed_feature_checkpoint',False),'residues':len(residues),'eligible_residues':len(labels),
         'membrane_calls':len(calls),'outcome':'complete_positive' if calls else 'complete_scientific_empty'}
     write_private(work/'prediction-summary.json', canonical(summary))
     manifest={'schema':'dreamm-trusted-artifacts/1','attempt':config['attempt'],

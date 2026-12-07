@@ -319,6 +319,9 @@ def run_reference(request_directory, *, bundle, runtime_root, profiles, database
     config.write_bytes(canonical({'checkpoint':str(extraction),'runtime':str(runtime_root),'sha256':digest(checkpoint),'model':str(roles['model']),
         'reference':str(roles['reference']),'zeroed':str(roles['zeroed']),'output':str(prediction_dir)}))
     native._tool(stage_argv(roles['science_python'],'inference',config,application),root,'inference',deadlines['inference'])
-    prediction = {name:_read(prediction_dir/name) for name in ('scaling.json','labels.json','membrane.csv')}
+    from dreamm_m1.receipt_chunks import read_scientific_receipt
+    prediction = {name:read_scientific_receipt(prediction_dir/name,fixture_sha256=source.sha256)
+                  if name=='scaling.json' else _read(prediction_dir/name)
+                  for name in ('scaling.json','labels.json','membrane.csv')}
     require((prediction_dir/'complete.json').is_file(),'LOCAL_WORKER_FAILED','inference completion receipt missing')
     return result,prediction

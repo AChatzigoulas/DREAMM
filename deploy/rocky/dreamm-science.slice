@@ -1,0 +1,19 @@
+[Unit]
+Description=DREAMM shared scientific resource budget
+Requires=dev-mapper-dreammswap.swap
+After=dev-mapper-dreammswap.swap extra.mount
+BindsTo=extra.mount
+RequiresMountsFor=/extra
+
+[Slice]
+CPUAccounting=yes
+CPUQuota=1500%
+CPUWeight=100
+MemoryAccounting=yes
+MemoryHigh=12G
+MemoryMax=13G
+MemorySwapMax=16G
+TasksAccounting=yes
+TasksMax=1024
+IOAccounting=yes
+IOWeight=50

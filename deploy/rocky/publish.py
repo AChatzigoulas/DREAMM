@@ -70,25 +70,31 @@ def publish(directory, published, job, attempt):
         assert set(manifest)=={'schema','summary','artifacts'} and manifest['schema']=='dreamm-web-result/1'
         artifacts=manifest['artifacts'];assert isinstance(artifacts,dict) and 1<=len(artifacts)<=256
         names=[]
+        capacity=shutil.disk_usage(published).total
         for key,row in artifacts.items():
             assert re.fullmatch(r'[a-z0-9-]{1,64}',key)
             assert set(row)=={'name','role','label','bytes','sha256'}
             assert re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,110}',row['name'])
-            assert type(row['bytes']) is int and 0<=row['bytes']<=512*1024**2
+            assert type(row['bytes']) is int and 0<=row['bytes']<=capacity
             assert re.fullmatch(r'[a-f0-9]{64}',row['sha256'])
             assert isinstance(row['label'],str) and len(row['label'])<=200
             assert row['role'] in {'archive','structure','membrane','visualization','raw','spreadsheet','sites','pockets','summary','evidence','viewer-map'}
             names.append(row['name'])
         assert len(names)==len(set(names)) and set(os.listdir(fd))==set(names)|{'manifest.json'}
+        v=os.statvfs(published)
+        if sum(row['bytes'] for row in artifacts.values())+1024**2>v.f_bfree*v.f_frsize-5*1024**3:
+            raise ValueError('Insufficient publication capacity above the protected 5 GiB reserve; completed science retained')
         parent=published/job;parent.mkdir(mode=0o750)
         nonce=secrets.token_hex(16);pending=parent/('.'+nonce+'.pending');pending.mkdir(mode=0o750)
         import grp
         group=grp.getgrnam('apache').gr_gid
         for row in artifacts.values():
-            stream,before=source(row['name'],512*1024**2);checksum=hashlib.sha256();count=0
+            stream,before=source(row['name'],capacity);checksum=hashlib.sha256();count=0
             target=pending/row['name']
             with stream,(target).open('xb') as out:
                 for block in iter(lambda:stream.read(1024**2),b''):
+                    v=os.statvfs(published)
+                    if v.f_bfree*v.f_frsize-len(block)<5*1024**3:raise ValueError('Publication stopped at filesystem safety reserve')
                     count+=len(block);assert count<=row['bytes'];checksum.update(block);out.write(block)
                 after=os.fstat(stream.fileno());out.flush();os.fsync(out.fileno())
             assert count==row['bytes'] and checksum.hexdigest()==row['sha256']

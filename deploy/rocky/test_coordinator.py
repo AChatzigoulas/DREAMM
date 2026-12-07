@@ -81,24 +81,34 @@ class Contract(unittest.TestCase):
         for fmt,count in [('pdb',None),('mmcif',False),('other',2),('mmcif',20001)]:
             with self.assertRaises(ValueError):c.validate({**base,'source_format':fmt,'source_model_count':count})
 
-    def test_admission_reason_matches_unchanged_safety_thresholds(self):
+    def test_admission_uses_two_slots_and_shared_ram_swap_capacity(self):
         job='a'*32
         self.assertEqual(c.admission_details(job)['code'],'disabled')
         (c.STATE/'scientific-admission.enabled').touch()
-        from types import SimpleNamespace
         with patch.object(c,'runtime_installed',return_value=True),patch.object(c.os.path,'ismount',return_value=True),\
-                patch.object(c,'memory_available',return_value=15*1024**3) as memory,\
-                patch.object(c.shutil,'disk_usage',return_value=SimpleNamespace(free=21*1024**3)) as disk:
+                patch.object(c,'pool_state',return_value={'memory':13*1024**3,'swap':0,'memory_max':13*1024**3,
+                    'swap_max':16*1024**3,'swap_free':18*1024**3,'host_available':2*1024**3,
+                    'disk_available':300*1024**2,'disk_physical_free':6*1024**3}) as pool:
             self.assertEqual(c.admission_details(job)['code'],'ready')
-
-            self.assertEqual(c.admission_details(job,running=True)['code'],'worker_busy')
-            memory.return_value=14*1024**3-1
+            self.assertEqual(c.admission_details(job,running=1)['code'],'ready')
+            self.assertEqual(c.admission_details(job,running=2)['code'],'worker_busy')
+            pool.return_value['swap']=16*1024**3
             self.assertEqual(c.admission_details(job)['code'],'memory')
-            self.assertIn('14.00 GiB required',c.admission_details(job)['message'])
-            memory.return_value=14*1024**3;disk.return_value=SimpleNamespace(free=20*1024**3-1)
-            self.assertEqual(c.admission_details(job)['code'],'storage')
-            disk.return_value=SimpleNamespace(free=20*1024**3)
+            pool.return_value['reclaimable']=1024**3
             self.assertEqual(c.admission_details(job)['code'],'ready')
+            pool.return_value['reclaimable']=0
+            pool.return_value['swap']=0;pool.return_value['disk_available']=255*1024**2
+            self.assertEqual(c.admission_details(job)['code'],'storage')
+
+    def test_atomic_claims_never_exceed_two_or_duplicate_an_attempt(self):
+        jobs=[]
+        for key in ('1','2','3'):
+            self.key=key*32;jobs.append(self.submit({'mode':'M1','structure_id':'1RLW','auth_chains':[]})['id'])
+        with c.connect() as db:rows=[db.execute('SELECT * FROM jobs WHERE id=?',(j,)).fetchone() for j in jobs]
+        self.assertIsNotNone(c.claim(rows[0]));self.assertIsNone(c.claim(rows[0]))
+        self.assertIsNotNone(c.claim(rows[1]));self.assertIsNone(c.claim(rows[2]))
+        with c.connect() as db:db.execute("UPDATE jobs SET state='failed' WHERE id=?",(jobs[0],))
+        self.assertIsNotNone(c.claim(rows[2]))
 
     def test_public_validation_failure_is_bounded_and_never_follows_a_link(self):
         root=Path(self.tmp.name);path=root/'upload-inspection.json'

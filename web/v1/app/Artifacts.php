@@ -41,7 +41,7 @@ final class ResultFiles
         $name = $item['name'] ?? null;
         if (!is_string($name) || !preg_match('/^[A-Za-z0-9][A-Za-z0-9_.-]{0,110}$/D', $name)
             || str_contains($name, '..') || !isset(self::TYPES[strtolower(pathinfo($name, PATHINFO_EXTENSION))])
-            || !is_int($item['bytes'] ?? null) || $item['bytes'] < 0 || $item['bytes'] > 536870912
+            || !is_int($item['bytes'] ?? null) || $item['bytes'] < 0 || $item['bytes'] >= PHP_INT_MAX
             || !is_string($item['sha256'] ?? null) || !preg_match('/^[a-f0-9]{64}$/D', $item['sha256'])) {
             throw new HttpError(404, 'That export is unavailable.');
         }

@@ -152,8 +152,9 @@ def run(args):
                     require(int(time.monotonic()-start)<args.timeout,'RESOURCE_LIMIT','job deadline reached during reference')
                     values.update(reference_checkpoint=receipt['output'],reference_sha256=receipt['sha256'],
                                   timeout=args.timeout-int(time.monotonic()-start))
-                values['stage_timeout']=[item for item in args.stage_timeout
-                                          if item.partition('=')[0] in ('generation','essa','p2rank')]
+                values['stage_timeout']=[name+'='+str(min(int(seconds),values['timeout']))
+                    for name,_,seconds in (item.partition('=') for item in args.stage_timeout)
+                    if name in ('generation','essa','p2rank')]
                 summary=_run_worker(argparse.Namespace(**values))
                 result={'archive':str(output/'attempt'/'results'/'DREAMM-ensemble.zip')}
         final={'completed':True,'output':str(output),'prediction':summary,'exports':result}

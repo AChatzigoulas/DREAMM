@@ -60,7 +60,9 @@ function stageUpload(string $root, string $capability, string $raw, string $sha,
 {
     $directory = privateDirectory($root . '/uploads');
     $free = disk_free_space($directory);
-    if ($free === false || $free < 12884901888 + strlen($raw)) {
+    // The deployment reserves 5 GiB at the filesystem level; this is usable
+    // space above that kernel-enforced reserve, not another 12 GiB floor.
+    if ($free === false || $free < 67108864 + strlen($raw)) {
         throw new HttpError(503, 'Upload storage is temporarily full. Please try again later.');
     }
     $key = substr(hash_hmac('sha256', $sha, $capability), 0, 32);

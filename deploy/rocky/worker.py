@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import time
 
 ROOT=Path('/extra/dreamm')
 PREFIX=Path('/extra/deployment/runtime-v1.1')
@@ -15,6 +16,15 @@ def main(job):
     if not re.fullmatch(r'[0-9a-f]{32}',job) or not os.path.ismount('/extra'):
         raise ValueError('Invalid contained job')
     directory=ROOT/'jobs'/job
+    # systemd assigns a distinct DynamicUser first. The coordinator transfers
+    # only this job tree to that UID and unlocks its root directory last.
+    ready=time.monotonic()+30
+    while True:
+        try:
+            if directory.stat().st_uid==os.geteuid():break
+        except PermissionError:pass
+        if time.monotonic()>ready:raise RuntimeError('Private job ownership handoff timed out')
+        time.sleep(.1)
     request=json.loads((directory/'job.json').read_bytes())
     if request.get('schema')!='dreamm-staging-job/1' or request['id']!=job:
         raise ValueError('Job identity mismatch')
@@ -36,12 +46,11 @@ def main(job):
     spec=request['spec']
     command=[str(PREFIX/'runtime/tree/science/bin/python3.14'),'-I','-S','-B',config['application'],
              'run','--mode',spec['mode'],'-i',str(source),'--config',str(path),
-             '--output',str(directory/'output'),'--processes','15','--timeout','28800',
-             '--scratch-mib','8192']
-    for stage,seconds in [('hhblits',14400),('protdcal',7200),('generation',14400),('essa',21600),('p2rank',3600)]:
+             '--output',str(directory/'output'),'--processes','15','--timeout','86400']
+    for stage in ('preparation','dssp','freesasa','msms','hhblits','dynamics','protdcal','inference','generation','essa','p2rank'):
         if stage in ('generation','essa','p2rank') and spec['mode'] in ('M1','M2'):
             continue
-        command+=['--stage-timeout',stage+'='+str(seconds)]
+        command+=['--stage-timeout',stage+'=86400']
     if spec.get('auth_chains'):
         command+=['-c',*spec['auth_chains']]
     if spec['mode']=='M5':
@@ -52,14 +61,19 @@ def main(job):
     env={'PATH':'/usr/bin:/bin','HOME':str(directory),'LANG':'C.UTF-8',
          'TMPDIR':str(directory/'tmp'),'OPENBLAS_NUM_THREADS':'1','OMP_NUM_THREADS':'1',
          'JULIA_DEPOT_PATH':str(PREFIX/'generation/depot')}
-    (directory/'tmp').mkdir(mode=0o700)
+    (directory/'tmp').mkdir(mode=0o700,exist_ok=True)
+    deadline=time.monotonic()+86400
+    def remaining():return max(1,int(deadline-time.monotonic()))
     if spec['mode'] in ('M2','M4'):
         with (directory/'upload-validation.log').open('xb') as log:
             subprocess.run([str(PREFIX/'runtime/tree/science/bin/python3.14'),'-I','-S','-B',
                             '/opt/dreamm/deploy/rocky/inspect_upload.py',str(directory)],
                            stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT,env=env,check=True,timeout=120)
     with (directory/'stdout.log').open('xb') as out,(directory/'stderr.log').open('xb') as err:
-        result=subprocess.run(command,stdin=subprocess.DEVNULL,stdout=out,stderr=err,env=env,timeout=28800)
+        if request.get('resume_inference'):
+            command=[str(PREFIX/'runtime/tree/science/bin/python3.14'),'-I','-S','-B',
+                     '/opt/dreamm/deploy/rocky/recover_inference.py',str(directory)]
+        result=subprocess.run(command,stdin=subprocess.DEVNULL,stdout=out,stderr=err,env=env,timeout=remaining())
     if result.returncode:
         raise RuntimeError('Scientific CLI exited '+str(result.returncode))
     complete=json.loads((directory/'output/complete.json').read_bytes())
@@ -70,13 +84,13 @@ def main(job):
             subprocess.run([str(PREFIX/'runtime/tree/science/bin/python3.14'),'-I','-S','-B',config['application'],
                             'export-reference','--attempt',str(directory/'output/attempt'),
                             '--output',str(directory/'output/reference')],stdin=subprocess.DEVNULL,
-                           stdout=out,stderr=subprocess.STDOUT,env=env,check=True,timeout=300)
+                           stdout=out,stderr=subprocess.STDOUT,env=env,check=True,timeout=remaining())
     candidates=directory/'candidates'
     candidates.mkdir(mode=0o700)
     with (directory/'publication.log').open('xb') as out:
         subprocess.run([str(PREFIX/'runtime/tree/science/bin/python3.14'),'-I','-S','-B',
                         '/opt/dreamm/deploy/rocky/publish.py',str(directory),str(candidates),job,request['attempt']],
-                       stdin=subprocess.DEVNULL,stdout=out,stderr=subprocess.STDOUT,env=env,check=True,timeout=300)
+                       stdin=subprocess.DEVNULL,stdout=out,stderr=subprocess.STDOUT,env=env,check=True,timeout=remaining())
 
 
 if __name__=='__main__':

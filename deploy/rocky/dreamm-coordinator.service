@@ -1,7 +1,9 @@
 [Unit]
 Description=DREAMM private scientific queue
-After=network-online.target extra.mount
+After=network-online.target extra.mount systemd-tmpfiles-setup.service
 Wants=network-online.target
+Wants=dreamm-science.slice
+After=dreamm-science.slice
 BindsTo=extra.mount
 RequiresMountsFor=/extra
 ConditionPathIsMountPoint=/extra
@@ -24,7 +26,7 @@ TasksMax=64
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
-ReadWritePaths=/extra/dreamm /run/dreamm
+ReadWritePaths=/extra/dreamm /run/dreamm /run/systemd/system
 NoNewPrivileges=yes
 CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER
 AmbientCapabilities=

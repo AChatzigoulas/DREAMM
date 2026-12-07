@@ -1,4 +1,4 @@
-"""Private PHP socket adapter and serial, systemd-contained scientific queue."""
+"""Private PHP socket adapter and two-slot, systemd-contained scientific queue."""
 import fcntl
 from contextlib import contextmanager
 import hashlib
@@ -27,13 +27,18 @@ JOBS = ROOT/'jobs'
 STATE = ROOT/'queue'
 SOCKET = Path('/run/dreamm/coordinator.sock')
 BASELINE = '8199ac3b9379b380150335ccfe6b0da30b8696c7'
-MIN_FREE = 12*1024**3
-JOB_BYTES = 8*1024**3
+MIN_FREE = 5*1024**3  # Protected by ext4 reserved blocks as well as root-copy checks.
+MAX_JOBS = 2
+START_MEMORY = 512*1024**2
+START_STORAGE = 256*1024**2
+TOTAL_SECONDS = 86400
+POOL = Path('/sys/fs/cgroup/dreamm.slice/dreamm-science.slice')
 SCHEMA = 'dreamm-web-queue/1'
 ID = re.compile(r'[a-f0-9]{32}')
 TOKEN = re.compile(r'[a-f0-9]{64}')
 STOP = threading.Event()
 FAILED = threading.Event()
+PUBLICATION_LOCK = threading.Lock()
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -170,7 +175,7 @@ def request(body):
         spec=json.loads(row['spec'])
         position=db.execute("SELECT count(*) FROM jobs WHERE state='queued' AND rowid<=(SELECT rowid FROM jobs WHERE id=?)",
                             (row['id'],)).fetchone()[0] if row['state']=='queued' else None
-        running=db.execute("SELECT 1 FROM jobs WHERE state='running' LIMIT 1").fetchone() is not None
+        running=db.execute("SELECT count(*) FROM jobs WHERE state='running'").fetchone()[0]
     admission=admission_details(row['id'],running=running) if row['state']=='queued' else None
     if admission and admission['code']=='ready' and position>1:
         admission={'code':'queue_wait','message':'Queued — waiting for earlier submissions.'}
@@ -236,7 +241,19 @@ def runtime_installed():
     return Path('/extra/deployment/install-full.complete').is_file()
 
 
-def admission_details(job,*,running=False):
+def pool_state():
+    def number(name):return int((POOL/name).read_text().strip())
+    memory_stat=dict(line.split() for line in (POOL/'memory.stat').read_text().splitlines())
+    reclaimable=max(0,int(memory_stat.get('inactive_file',0))-int(memory_stat.get('file_dirty',0))-int(memory_stat.get('file_writeback',0)))
+    swap_free=int(next(l.split()[1] for l in Path('/proc/meminfo').read_text().splitlines() if l.startswith('SwapFree:')))*1024
+    v=os.statvfs(ROOT)
+    return {'memory':number('memory.current'),'swap':number('memory.swap.current'),
+            'memory_max':number('memory.max'),'swap_max':number('memory.swap.max'),'reclaimable':reclaimable,
+            'host_available':memory_available(),'swap_free':swap_free,
+            'disk_available':v.f_bavail*v.f_frsize,'disk_physical_free':v.f_bfree*v.f_frsize}
+
+
+def admission_details(job,*,running=0):
     """The same gates drive scheduling and the authenticated status response."""
     def blocked(code,message):return {'code':code,'message':message}
     try:
@@ -246,14 +263,14 @@ def admission_details(job,*,running=False):
             return blocked('installation','Waiting for the scientific installation to complete.')
         if not os.path.ismount('/extra'):
             return blocked('storage_unmounted','Scientific storage is not mounted; execution is paused.')
-        if running:
-            return blocked('worker_busy','Queued — waiting for the active scientific job to finish.')
-        available=memory_available();required=14*1024**3
-        if available<required:
-            return blocked('memory',f'Waiting for RAM: {available/1024**3:.2f} GiB available; {required/1024**3:.2f} GiB required for safe admission.')
-        available=shutil.disk_usage(ROOT).free;required=MIN_FREE+JOB_BYTES
-        if available<required:
-            return blocked('storage',f'Waiting for storage: {available/1024**3:.2f} GiB free; {required/1024**3:.2f} GiB required for safe admission.')
+        if running>=MAX_JOBS:
+            return blocked('worker_busy','Queued — both scientific worker slots are occupied.')
+        p=pool_state()
+        headroom=max(0,p['memory_max']-p['memory'])+min(p['memory'],p.get('reclaimable',0))+min(p['swap_free'],max(0,p['swap_max']-p['swap']))
+        if p['host_available']<START_MEMORY or headroom<START_MEMORY:
+            return blocked('memory',f'Waiting for memory: pool headroom {headroom/1024**3:.2f} GiB; host RAM {p["host_available"]/1024**3:.2f} GiB. Startup needs 0.50 GiB.')
+        if p['disk_available']<START_STORAGE or p['disk_physical_free']<MIN_FREE:
+            return blocked('storage',f'Waiting for storage: {p["disk_available"]/1024**3:.2f} GiB writable above the 5 GiB reserve; startup needs 0.25 GiB.')
         return blocked('ready','Queued — ready for the next worker admission check.')
     except (OSError,ValueError,RuntimeError):
         return blocked('monitor_unavailable','Admission safety checks are unavailable; execution is paused for administrator review.')
@@ -291,9 +308,30 @@ def expire():
 def prepare(row, attempt):
     spec=json.loads(row['spec'])
     directory=JOBS/row['id']
-    directory.mkdir(mode=0o700)
-    user=pwd.getpwnam('dreamm-worker')
-    if spec['mode'] in ('M2','M4'):
+    recovery=STATE/'recoveries'/(row['id']+'.json')
+    plan=None
+    if directory.exists():
+        fd=os.open(recovery,os.O_RDONLY|os.O_NOFOLLOW)
+        with os.fdopen(fd,'rb') as stream:
+            info=os.fstat(stream.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_uid!=0 or info.st_mode&0o077 or info.st_size>4096:
+                raise ValueError('Unsafe recovery authorization')
+            plan=json.load(stream)
+        if set(plan)!={'prior_job_attempt','checkpoint_sha256','prior_run_sha256'} or not ID.fullmatch(plan['prior_job_attempt']) or any(not TOKEN.fullmatch(plan[k]) for k in ('checkpoint_sha256','prior_run_sha256')):
+            raise ValueError('Invalid recovery authorization')
+        old=json.loads((directory/'job.json').read_bytes())
+        if old['spec']!=spec or old['attempt']!=plan['prior_job_attempt'] or spec['mode'] not in ('M1','M2'):
+            raise ValueError('Recovery input/attempt differs')
+        if checksum(directory/'output/attempt/run.json')!=plan['prior_run_sha256'] or checksum(directory/'output/attempt/failed-artifacts/scientific/extraction/checkpoint.json')!=plan['checkpoint_sha256']:
+            raise ValueError('Recovery checkpoint identity differs')
+        history=directory/'recovery-history'/plan['prior_job_attempt'];history.mkdir(parents=True,mode=0o700)
+        for name in ('job.json','config.json','stdout.log','stderr.log','upload-validation.log','upload-inspection.json','monitor.jsonl','reference-export.log','publication.log'):
+            if (directory/name).exists():os.rename(directory/name,history/name)
+        name=old['source'];raw=(directory/name).read_bytes()
+        if hashlib.sha256(raw).hexdigest()!=old['sha256']:raise ValueError('Recovery source changed')
+    else:directory.mkdir(mode=0o700)
+    if plan:pass
+    elif spec['mode'] in ('M2','M4'):
         name='source.cif' if spec.get('source_format','pdb')=='mmcif' else 'source.pdb'
         path=WEB/'uploads'/(spec['upload_id']+Path(name).suffix)
         fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW)
@@ -321,11 +359,12 @@ def prepare(row, attempt):
             raise ValueError('Invalid deposited structure')
         name='source.cif'
     source=directory/name
-    with source.open('xb') as out:out.write(raw)
+    if not plan:
+        with source.open('xb') as out:out.write(raw)
     os.chmod(source,0o400)
-    os.chown(source,user.pw_uid,user.pw_gid)
     payload={'schema':'dreamm-staging-job/1','id':row['id'],'attempt':attempt,'spec':spec,
              'source':name,'sha256':hashlib.sha256(raw).hexdigest()}
+    if plan:payload['resume_inference']=plan
     approved=qualification_jobs().get(row['id'],{})
     if approved.get('reference'):
         if spec['mode'] not in ('M3','M4','M5'):raise ValueError('Unexpected qualification reference')
@@ -344,24 +383,66 @@ def prepare(row, attempt):
             if total>32*1024**2 or pin!={'bytes':len(raw_file),'sha256':hashlib.sha256(raw_file).hexdigest()}:
                 raise ValueError('Qualification reference integrity failed')
             target=destination/filename;target.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
-            target.write_bytes(raw_file);target.chmod(0o600);os.chown(target,user.pw_uid,user.pw_gid)
+            target.write_bytes(raw_file);target.chmod(0o600)
         (destination/'checkpoint.json').write_bytes(meta);(destination/'checkpoint.json').chmod(0o600)
-        os.chown(destination/'checkpoint.json',user.pw_uid,user.pw_gid)
-        for parent,folders,_ in os.walk(destination):os.chown(parent,user.pw_uid,user.pw_gid)
         payload['qualification_reference_sha256']=hashlib.sha256(meta).hexdigest()
     atomic(directory/'job.json',payload)
     os.chmod(directory/'job.json',0o400)
-    os.chown(directory/'job.json',user.pw_uid,user.pw_gid)
     receipts=directory/'runtime-receipts'
-    receipts.mkdir(mode=0o700)
+    receipts.mkdir(mode=0o700,exist_ok=bool(plan))
     for name in ('runtime.json','installation.json','database-verification.json'):
         destination=receipts/name
         shutil.copyfile(Path('/extra/deployment/runtime-v1.1/runtime')/name,destination)
         destination.chmod(0o600)
-        os.chown(destination,user.pw_uid,user.pw_gid)
-    os.chown(receipts,user.pw_uid,user.pw_gid)
-    os.chown(directory,user.pw_uid,user.pw_gid)
+    (directory/'tmp').mkdir(mode=0o700,exist_ok=True)
     return directory
+
+
+def ownership(directory,uid,gid):
+    """Change only this stopped/pre-start job tree; never follow its links."""
+    for parent,dirs,files in os.walk(directory,followlinks=False):
+        for name in dirs+files:os.chown(Path(parent)/name,uid,gid,follow_symlinks=False)
+        if Path(parent)!=directory:os.chown(parent,uid,gid,follow_symlinks=False)
+    os.chown(directory,uid,gid,follow_symlinks=False)  # Unlock visibility last.
+
+
+def assign_identity(job,directory):
+    runtime=Path('/run')/('dreamm-job-'+job)
+    deadline=time.monotonic()+30
+    while time.monotonic()<deadline and not STOP.is_set():
+        try:
+            info=runtime.lstat()
+            if stat.S_ISDIR(info.st_mode) and not stat.S_ISLNK(info.st_mode) and info.st_uid>=61184:
+                ownership(directory,info.st_uid,info.st_gid);return
+        except FileNotFoundError:pass
+        STOP.wait(.1)
+    raise RuntimeError('Isolated dynamic worker identity did not become available')
+
+
+def configure_identity(job):
+    # systemd's implicit DynamicUser name for a template is shared by instances.
+    # Give each random job a valid short, distinct name; UID/GID allocation and
+    # lifetime remain managed by systemd, with no passwd entries or new service.
+    name='dw-'+job[:24]
+    with connect() as db:
+        others=[r['id'] for r in db.execute("SELECT id FROM jobs WHERE state='running' AND id!=?",(job,))]
+    if any(other[:24]==job[:24] for other in others):raise RuntimeError('Dynamic identity name collision')
+    directory=Path('/run/systemd/system')/('dreamm-job@'+job+'.service.d')
+    directory.mkdir(mode=0o755,exist_ok=True)
+    path=directory/'identity.conf'
+    pending=path.with_suffix('.pending')
+    pending.write_text('[Service]\nUser='+name+'\nGroup='+name+'\n');pending.chmod(0o644);os.replace(pending,path)
+    systemctl('daemon-reload')
+
+
+def claim(row):
+    attempt=secrets.token_hex(16)
+    with connect() as db:
+        db.execute('BEGIN IMMEDIATE')
+        if db.execute("SELECT count(*) FROM jobs WHERE state='running'").fetchone()[0]>=MAX_JOBS:return None
+        changed=db.execute("UPDATE jobs SET state='running',started=?,attempt=?,stage=?,finished=NULL,failure=NULL,publication=NULL WHERE id=? AND state='queued'",
+                           (int(time.time()),attempt,'Starting isolated scientific worker',row['id'])).rowcount
+    return attempt if changed==1 else None
 
 
 def size(directory):
@@ -402,41 +483,34 @@ def upload_failure(directory):
     return None
 
 
-def execute(row):
-    attempt=secrets.token_hex(16)
-    with connect() as db:
-        changed=db.execute("UPDATE jobs SET state='running',started=?,attempt=? WHERE id=? AND state='queued'",
-                           (int(time.time()),attempt,row['id'])).rowcount
-    if changed!=1:return
+def execute(row,attempt):
     failure=None
     publication=None
     try:
         directory=prepare(row,attempt)
+        configure_identity(row['id'])
         unit='dreamm-job@'+row['id']+'.service'
         systemctl('start','--no-block',unit)
-        low=0
-        initial_oom=oom_events()
-        deadline=time.monotonic()+28860
+        assign_identity(row['id'],directory)
+        deadline=time.monotonic()+TOTAL_SECONDS+60
         while not STOP.wait(5):
             available=memory_available()
-            low=low+1 if available<2*1024**3 else 0
-            if available<1024**3 or low>=2 or oom_events()>initial_oom or shutil.disk_usage(ROOT).free<MIN_FREE or size(directory)>JOB_BYTES:
-                raise RuntimeError('Worker stopped by host resource protection')
             if time.monotonic()>deadline:
                 raise RuntimeError('Worker execution deadline exceeded')
             status=systemctl('show',unit,'-p','ActiveState','-p','Result','-p','ExecMainStatus').stdout
             if 'ActiveState=failed' in status:
+                if 'Result=oom-kill' in status:raise RuntimeError('Scientific job exceeded available shared RAM/swap; its process tree was stopped')
                 raise RuntimeError(upload_failure(directory) or 'Scientific worker failed; private stage logs and checkpoints retained')
             if 'ActiveState=inactive' in status:
                 if 'ExecMainStatus=0' not in status or 'Result=success' not in status:
                     raise RuntimeError('Worker exited unsuccessfully')
                 from publish import publish
-                publication=publish(directory,WEB/'published',row['id'],attempt)
+                with PUBLICATION_LOCK:publication=publish(directory,WEB/'published',row['id'],attempt)
                 break
             group=systemctl('show',unit,'-p','ControlGroup','--value').stdout.strip()
             if group:
                 cgroup=Path('/sys/fs/cgroup')/group.lstrip('/')
-                if Path('/sys/fs/cgroup/system.slice') not in cgroup.parents:
+                if POOL not in cgroup.parents:
                     raise RuntimeError('Unexpected worker cgroup')
                 commands=[]
                 try:
@@ -449,7 +523,7 @@ def execute(row):
                 with connect() as db:
                     db.execute("UPDATE jobs SET stage=? WHERE id=? AND attempt=? AND state='running'",(stage,row['id'],attempt))
                 counters={}
-                for name in ('memory.current','memory.peak','memory.events','memory.pressure','cpu.stat','io.stat','pids.current'):
+                for name in ('memory.current','memory.peak','memory.swap.current','memory.events','memory.pressure','cpu.stat','io.stat','pids.current'):
                     try:counters[name]=(cgroup/name).read_text().strip()
                     except FileNotFoundError:pass
                 with (directory/'monitor.jsonl').open('a') as log:
@@ -460,28 +534,60 @@ def execute(row):
         failure=str(error)[:300]
     finally:
         stop_unit(row['id'])
+        if (JOBS/row['id']).is_dir():ownership(JOBS/row['id'],0,0)
+        identity=Path('/run/systemd/system')/('dreamm-job@'+row['id']+'.service.d/identity.conf')
+        if identity.exists():identity.unlink()
+        try:identity.parent.rmdir()
+        except OSError:pass  # A separate administrator-owned acceptance override may remain.
     with connect() as db:
+        prior=db.execute('SELECT failure FROM jobs WHERE id=? AND attempt=?',(row['id'],attempt)).fetchone()
+        if prior and prior['failure']:failure=prior['failure']
         db.execute("UPDATE jobs SET state=?,finished=?,publication=?,failure=? WHERE id=? AND attempt=? AND state='running'",
                    ('failed' if failure else 'succeeded',int(time.time()),publication,failure,row['id'],attempt))
 
 
 def scheduler():
     next_expiry=0
+    active={}
+    low=0
+    storage_victim=None
     while not STOP.wait(5):
         try:
+            active={job:t for job,t in active.items() if t.is_alive()}
             if time.monotonic()>=next_expiry:
                 expire()
                 next_expiry=time.monotonic()+3600
             admitted=None if (STATE/'scientific-admission.enabled').is_file() else qualification_jobs()
-            if admitted=={}:
-                continue
-            with connect() as db:
-                row=queued_candidate(db,admitted)
-            if row and admission_details(row['id'])['code']=='ready':execute(row)
+            p=pool_state()
+            if p['disk_available']>=128*1024**2:storage_victim=None
+            low=low+1 if p['host_available']<1024**3 else 0
+            storage_critical=p['disk_available']<64*1024**2 and storage_victim is None
+            if active and (p['host_available']<512*1024**2 or low>=2 or storage_critical):
+                # Abort one selected offender; never make both jobs react to the
+                # same host OOM counter. A victim's cgroup OOM is job-local.
+                victim=max(active,key=lambda job:size(JOBS/job)) if storage_critical else max(active,key=job_memory)
+                if storage_critical:storage_victim=victim
+                with connect() as db:db.execute("UPDATE jobs SET failure=? WHERE id=? AND state='running'",('Stopped to protect host memory/storage reserve',victim))
+                stop_unit(victim);low=0
+            while admitted!={} and len(active)<MAX_JOBS:
+                with connect() as db:row=queued_candidate(db,admitted)
+                if not row or admission_details(row['id'],running=len(active))['code']!='ready':break
+                attempt=claim(row)
+                if not attempt:break
+                thread=threading.Thread(target=execute,args=(row,attempt),name='job-'+row['id'])
+                active[row['id']]=thread;thread.start()
         except Exception as error:
             print('Scheduler stopped safely:',type(error).__name__,flush=True)
             FAILED.set()
             STOP.set()
+    for thread in active.values():thread.join(timeout=45)
+    if any(t.is_alive() for t in active.values()):FAILED.set()
+
+
+def job_memory(job):
+    path=POOL/('dreamm-job@'+job+'.service')
+    try:return int((path/'memory.current').read_text())+int((path/'memory.swap.current').read_text())
+    except FileNotFoundError:return 0
 
 
 def serve_connection(connection):
