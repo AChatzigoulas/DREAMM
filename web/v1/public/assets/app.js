@@ -18,7 +18,7 @@ if (jobCard?.dataset.status) {
       if (!response.ok) throw new Error('Status unavailable');
       const data = await response.json();
       display('state', data.state[0].toUpperCase() + data.state.slice(1));
-      const defaultStage = { queued: 'Awaiting worker admission', succeeded: 'Results published',
+      const defaultStage = { queued: 'Queued — awaiting worker status', succeeded: 'Results published',
         failed: 'No final stage reported', cancelled: 'No final stage reported' };
       display('stage', data.stage ?? defaultStage[data.state] ?? 'Awaiting a stage report');
       display('position', String(data.queue_position ?? 'Unavailable'));

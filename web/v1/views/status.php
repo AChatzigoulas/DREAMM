@@ -2,7 +2,7 @@
 $base = '/jobs/' . $job['id'];
 $terminal = in_array($job['state'], ['succeeded', 'failed', 'cancelled'], true);
 $stage = $job['stage'] ?? match ($job['state']) {
-    'queued' => 'Awaiting worker admission',
+    'queued' => 'Queued — awaiting worker status',
     'succeeded' => 'Results published',
     'failed', 'cancelled' => 'No final stage reported',
     default => 'Awaiting a stage report',

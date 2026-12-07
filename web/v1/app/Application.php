@@ -45,6 +45,11 @@ function cleanStatus(array $job): array
         'structure_id' => is_string($job['structure_id'] ?? null) ? $job['structure_id'] : null,
         'elapsed_seconds' => is_int($end) && $created !== null ? max(0, $end - $created) : null,
         'stage' => is_string($job['stage'] ?? null) ? substr($job['stage'], 0, 160) : null,
+        'admission' => $state === 'queued' && is_array($job['admission'] ?? null)
+            && is_string($job['admission']['code'] ?? null) ? [
+                'code' => substr($job['admission']['code'], 0, 40),
+                'message' => substr((string) ($job['admission']['message'] ?? ''), 0, 160),
+            ] : null,
         'queue_position' => $state === 'queued' && is_int($job['queue_position'] ?? null) && $job['queue_position'] > 0
             ? $job['queue_position'] : null,
         'warnings' => array_slice(array_values(array_filter((array) ($job['warnings'] ?? []), 'is_string')), 0, 8),
@@ -122,7 +127,7 @@ function dispatch(JobQueue $queue, string $root, bool $preview, int $maxModels):
             } else {
                 [$spec, $upload] = submission($mode, $post, $files, $maxModels);
                 if ($upload !== null) {
-                    $spec['upload_id'] = stageUpload($root, $capability, $upload, $spec['source_sha256']);
+                    $spec['upload_id'] = stageUpload($root, $capability, $upload, $spec['source_sha256'], $spec['source_format']);
                 }
             }
             $id = $queue->submit($spec, $capability, $nonce);

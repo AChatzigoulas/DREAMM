@@ -29,7 +29,31 @@ Use a maintained Rocky PHP stream such as the [Rocky 9 PHP 8.3 AppStream](https:
 | `submit` | `spec`, 256-bit `capability`, idempotent `request`; spec contains a mode and ID/chains/count or private upload ID, SHA-256 and observed model count | `id` (32 lowercase hex), or `error: conflict` for same key with different input |
 | `status` | `id`, `capability` | `job` with matching ID, mode, state and optional authoritative timestamps, stage, warnings, failure and FIFO position. On success, include a private publication nonce. Return `error: not_found` for unauthorized or missing jobs |
 
-Both directions carry `schema: dreamm-web-queue/1`. Coordinator admission must independently revalidate upload bytes/hash, chain identity, input structure formats, model completeness and scientific limits. ID modes acquire and validate mmCIF inside the controlled backend. Direct uploads remain PDB-only under the existing contracts. The server renders a result only for the authenticated current successful publication. The worker/broker must publish an immutable `published/<job>/<publication>/manifest.json` and its files together. The manifest uses `dreamm-web-result/1`, a summary and keyed artifacts containing `name`, `role`, `label`, `bytes` and `sha256`. Include original files even when a derived browser table is also provided. See the staged sample manifests for concrete fields. Keep protected exports read-only and enforce quotas and retention outside requests. The recovery key is a bearer credential. Exclude request bodies from web tracing and configure session retention and authorized job retention explicitly.
+Both directions carry `schema: dreamm-web-queue/1`. Coordinator admission must independently revalidate upload bytes/hash, chain identity, input structure formats, model completeness and scientific limits. ID modes acquire and validate mmCIF inside the controlled backend. Direct uploads accept PDB and mmCIF (.pdb, .cif and .mmcif). The private upload retains its detected format and exact bytes. PHP performs bounded text/format preflight; the existing standalone source reader validates all atom-site identities and models inside the isolated worker before scientific calculations. The server renders a result only for the authenticated current successful publication. The worker/broker must publish an immutable `published/<job>/<publication>/manifest.json` and its files together. The manifest uses `dreamm-web-result/1`, a summary and keyed artifacts containing `name`, `role`, `label`, `bytes` and `sha256`. Include original files even when a derived browser table is also provided. See the staged sample manifests for concrete fields. Keep protected exports read-only and enforce quotas and retention outside requests. The recovery key is a bearer credential. Exclude request bodies from web tracing and configure session retention and authorized job retention explicitly.
+
+## Uploads and queue status
+
+Both upload workflows accept `.pdb`, `.cif` and `.mmcif` up to the existing
+10 MB web request bound. M2 classifies the first model; M4 analyzes all supplied
+models, including a single-model structure. The original source is retained
+without renaming its format or rewriting coordinates. CIF syntax, complete
+atom-site fields, numeric values and model identities are checked with the
+installed lossless reader inside the same isolated scientific job. PHP does not
+implement another CIF grammar. A parser rejection is a failed input validation,
+not an empty scientific prediction.
+
+The current standalone ensemble tools require an unambiguous fixed-width PDB
+projection: for example, author chain IDs and insertion codes must fit that
+projection. Unsupported identities are reported explicitly by the scientific
+reader/projection; accepting a CIF extension does not imply support for arbitrary
+CIF data or molecular topology. Mol* receives the exact verified prepared or
+P2Rank predictor PDB frames, with explicit source-to-prepared mappings, while the
+original mmCIF remains in the scientific evidence.
+
+Queued jobs report whether execution is administratively disabled, waiting for
+the active job, awaiting safe RAM/storage headroom, or ready for the next check.
+The administrator can enable private scientific admission independently of public
+HTTP/HTTPS exposure. See the [deployment record](../../deploy/rocky/README.md).
 
 ## Scientific visualization
 

@@ -24,10 +24,6 @@ def main(job):
     raw=source.read_bytes()
     if hashlib.sha256(raw).hexdigest()!=request['sha256']:
         raise ValueError('Source integrity failed')
-    if request['spec']['mode'] in ('M2','M4'):
-        models=sum(line[:6].strip()==b'MODEL' for line in raw.splitlines()) or 1
-        if models!=request['spec']['source_model_count']:
-            raise ValueError('Upload model inventory differs')
     config=json.loads(Path('/opt/dreamm/config/scientific.json').read_bytes())
     # Give the unchanged CLI private space for its installation-bound database receipt.
     receipts=directory/'runtime-receipts'
@@ -57,6 +53,11 @@ def main(job):
          'TMPDIR':str(directory/'tmp'),'OPENBLAS_NUM_THREADS':'1','OMP_NUM_THREADS':'1',
          'JULIA_DEPOT_PATH':str(PREFIX/'generation/depot')}
     (directory/'tmp').mkdir(mode=0o700)
+    if spec['mode'] in ('M2','M4'):
+        with (directory/'upload-validation.log').open('xb') as log:
+            subprocess.run([str(PREFIX/'runtime/tree/science/bin/python3.14'),'-I','-S','-B',
+                            '/opt/dreamm/deploy/rocky/inspect_upload.py',str(directory)],
+                           stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT,env=env,check=True,timeout=120)
     with (directory/'stdout.log').open('xb') as out,(directory/'stderr.log').open('xb') as err:
         result=subprocess.run(command,stdin=subprocess.DEVNULL,stdout=out,stderr=err,env=env,timeout=28800)
     if result.returncode:

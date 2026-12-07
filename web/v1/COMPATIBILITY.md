@@ -5,9 +5,9 @@ Historical evidence is the retained `app.tar.gz` under `var/www/html/dreamm/`, r
 | Legacy mode and POST | Actual branches and outputs | New workflow |
 | --- | --- | --- |
 | M1 `upload.php`, `pdb_code`, `chains` | PDB ID, whole protein or comma/space-separated chain selection. Extract then `waiting.php` launches classifier. | Fetch and validate source in backend, classify model 0 once. |
-| M2 `upload2.php`, `fileToUpload` | PDB, 10,000,000-byte handler limit, no chain UI. Original uploaded bytes can contain multiple models. The classifier uses model 0. | Keep original bytes and report source model count. No uploaded-chain field. |
+| M2 `upload2.php`, `fileToUpload` | PDB, 10,000,000-byte handler limit, no chain UI. Original uploaded bytes can contain multiple models. The classifier uses model 0. | Accept PDB/mmCIF, keep original bytes and validate the model inventory with the standalone reader. Classify the first model. No uploaded-chain field. |
 | M3 `upload3.php`, `nmr`, `chains` | PDB ID with optional chains, first-model classifier then uploaded-style ensemble worker. Legacy raw-PDB dependency did not reliably match ID ingestion. | Worker resolves full-model mmCIF and confirms the ensemble. Analyze all supplied models. |
-| M4 `upload4.php`, `fileToUpload2` | PDB upload and ensemble analysis. Legacy size check referred to the wrong field. One-model PDB is valid. | Same byte bound as M2, balanced PDB models, no uploaded-chain field. |
+| M4 `upload4.php`, `fileToUpload2` | PDB upload and ensemble analysis. Legacy size check referred to the wrong field. One-model PDB is valid. | Accept PDB/mmCIF with the same byte bound as M2. Validate all models; single-model structures remain valid. No uploaded-chain field. |
 | M5 `upload5.php`, `exprose`, `chains`, `nconfs` | PDB ID, optional chains, documented 1–50. Legacy count was ambiguous. Generation and subsequent pocket analysis use different settings and artifacts. | Explicit 1–50 additional count and total including model 0. Show fixed approved method settings. Runtime admission remains separate from input validation. |
 
 Rocky staging now executes all five modes through the installed standalone CLI;

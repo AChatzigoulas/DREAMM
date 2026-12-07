@@ -130,8 +130,58 @@ checkpoints retained; they are never automatically duplicated.
 Scientific admission additionally requires the root-owned
 `queue/scientific-admission.enabled` marker. Keep it absent until runtime
 configuration and scientific staging acceptance are ready. Qualification completed
-with only named acceptance jobs admitted; the general marker remains absent and
-the private qualification allowlist is empty afterward.
+with only named acceptance jobs admitted. After that qualification, the owner
+authorized general scientific admission for private manual testing. The marker
+is now present, the qualification allowlist is empty, and ordinary jobs perform
+their own reference prediction. No frozen qualification reference is injected.
+
+Authenticated queued-job status reports the actual admission gate: administrator
+disablement, incomplete installation, missing data mount, active worker, RAM or
+storage shortage, or readiness for the next check. Scheduling uses the same
+gate function and unchanged thresholds. At manual enablement, 14.69 GiB RAM and
+25.37 GiB data space were available, exceeding the 14/20 GiB admission floors.
+The first normal queued M1 started immediately; later jobs waited for that worker.
+
+## Manual admission and upload correction
+
+The original three manual submissions had been queued solely because the general
+admission marker was absent. M1 and M3 completed once general admission was
+enabled, without a qualification allowlist or injected reference. Their execution
+remained serial and used the unchanged safety limits. Queued pages and polling
+now show the shared admission check's concrete reason instead of a generic wait.
+
+M2/M4 now accept `.pdb`, `.cif` and `.mmcif`. PHP preserves the original bytes
+and format, performs bounded text preflight and stages an application-generated
+`.pdb` or `.cif` filename. The coordinator validates the format/checksum contract.
+[`inspect_upload.py`](inspect_upload.py) invokes the existing complete source
+reader under the installed Python inside the same isolated job, checking model
+inventory before calculation. PDB model counts remain independently checked;
+mmCIF counts are authoritative only after parsing. The 10 MB web upload and
+20,000-model safety bounds are unchanged. No molecular parser runs inside PHP
+or the privileged coordinator. Parser errors become explicit failed input
+validation, never successful empty predictions.
+
+Focused native HTTPS regressions used an uploaded single-model 1RLW mmCIF and
+the complete uploaded 20-model 2KS4 mmCIF. Both completed without qualification
+references. M2 matched all 95 raw labels and seven calls/terminal flags; M4
+retained all 20 frames, 11 reference calls and six ranked sites. All 20 P2Rank
+frame bytes matched the qualified mmCIF-by-ID case. The tests verified result
+pages, all 5/50 protected downloads, hashes, ZIP CRC, viewer frame mappings and
+cross-session denial. `.cif`/`.mmcif` submissions with the same request remained
+idempotent. Wrong extensions, format mismatches and binary content were rejected
+by PHP; an incomplete atom-site table was rejected by the scientific reader
+before any calculation. Ten focused coordinator tests and PHP upload/status
+tests cover the changed contract and unchanged admission boundaries.
+
+The separate original manual PDB job passed source/preparation/feature extraction
+and reached inference, but failed while retaining its scaling receipt:
+`RESOURCE_LIMIT: chunking requires the pinned O95425-2 fixture`. The existing
+[`receipt_chunks.py`](../../src/dreamm_m1/receipt_chunks.py) restricts oversize
+receipts for other inputs. This is a format-independent output-storage defect,
+not invalid PDB chemistry or blocked admission. Its failed attempt and feature
+checkpoint are preserved; it was not rerun or marked scientifically complete.
+Generalizing that receipt policy and recovering this job remain separate work;
+the scientific CLI/model and receipt policy were not modified by the upload fix.
 
 ## Web staging and SELinux
 
@@ -318,7 +368,9 @@ denied. A new session recovered M5 through its private recovery key. SELinux
 stayed enforcing with no new AVC denials. The root-private SQLite backup passed
 `quick_check`. No scientific worker or temporary publication unit override remained.
 The effective firewall on both interfaces retained SSH/DHCPv6 only; the sole
-web listener stayed `127.0.0.1:8443`. General admission remained closed.
+web listener stayed `127.0.0.1:8443`. General admission remained closed during
+this initial acceptance; it was enabled later only for the owner-authorized
+private manual tests described above.
 
 Before public cutover, obtain owner authorization for DNS/public exposure and a
 publicly trusted production certificate. Resolve or explicitly assess the cloud

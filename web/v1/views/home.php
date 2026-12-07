@@ -39,9 +39,9 @@
       <input type="hidden" name="csrf" value="<?= escape(csrf()) ?>">
       <input type="hidden" name="nonce" value="<?= escape($nonce) ?>">
       <?php if (in_array($mode, ['M2', 'M4'], true)): ?>
-        <label for="structure">PDB structure file</label>
-        <input type="file" id="structure" name="structure" accept=".pdb,chemical/x-pdb" required aria-describedby="structure-help">
-        <p class="help" id="structure-help">Up to 10 MB. <?= $mode === 'M2' ? 'Only the first model is classified.' : 'All supplied models are analyzed. Single-model PDBs are accepted.' ?></p>
+        <label for="structure">PDB or mmCIF structure file</label>
+        <input type="file" id="structure" name="structure" accept=".pdb,.cif,.mmcif,chemical/x-pdb,chemical/x-mmcif" required aria-describedby="structure-help">
+        <p class="help" id="structure-help">Up to 10 MB. <?= $mode === 'M2' ? 'Only the first model is classified.' : 'All supplied models are analyzed. Single-model structures are accepted.' ?> mmCIF syntax, coordinates and model identities are checked by the scientific parser before calculation.</p>
       <?php else: ?>
         <label for="structure-id">PDB ID</label>
         <input type="text" id="structure-id" name="structure_id" maxlength="4" placeholder="<?= escape(MODES[$mode][3]) ?>" required spellcheck="false" autocomplete="off"

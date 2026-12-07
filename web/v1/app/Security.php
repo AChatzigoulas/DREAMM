@@ -56,7 +56,7 @@ function requireCsrf(array $post): void
     }
 }
 
-function stageUpload(string $root, string $capability, string $raw, string $sha): string
+function stageUpload(string $root, string $capability, string $raw, string $sha, string $format = 'pdb'): string
 {
     $directory = privateDirectory($root . '/uploads');
     $free = disk_free_space($directory);
@@ -64,7 +64,10 @@ function stageUpload(string $root, string $capability, string $raw, string $sha)
         throw new HttpError(503, 'Upload storage is temporarily full. Please try again later.');
     }
     $key = substr(hash_hmac('sha256', $sha, $capability), 0, 32);
-    $target = $directory . '/' . $key . '.pdb';
+    if (!in_array($format, ['pdb', 'mmcif'], true)) {
+        throw new RuntimeException('Invalid upload format.');
+    }
+    $target = $directory . '/' . $key . ($format === 'mmcif' ? '.cif' : '.pdb');
     if (!is_file($target)) {
         $temp = tempnam($directory, 'incoming-');
         if ($temp === false || dirname($temp) !== $directory) {

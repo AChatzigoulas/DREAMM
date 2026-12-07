@@ -73,6 +73,41 @@ class Contract(unittest.TestCase):
             with self.assertRaises(ValueError):
                 c.validate({'mode':'M1','structure_id':'1RLW','auth_chains':[],extra:'/tmp/untrusted'})
 
+    def test_upload_format_is_explicit_and_legacy_pdb_remains_valid(self):
+        base={'mode':'M4','upload_id':'a'*32,'source_sha256':'b'*64,'source_model_count':2}
+        c.validate(base)
+        c.validate({**base,'source_format':'mmcif','source_model_count':None})
+        c.validate({**base,'source_format':'mmcif'})
+        for fmt,count in [('pdb',None),('mmcif',False),('other',2),('mmcif',20001)]:
+            with self.assertRaises(ValueError):c.validate({**base,'source_format':fmt,'source_model_count':count})
+
+    def test_admission_reason_matches_unchanged_safety_thresholds(self):
+        job='a'*32
+        self.assertEqual(c.admission_details(job)['code'],'disabled')
+        (c.STATE/'scientific-admission.enabled').touch()
+        from types import SimpleNamespace
+        with patch.object(c,'runtime_installed',return_value=True),patch.object(c.os.path,'ismount',return_value=True),\
+                patch.object(c,'memory_available',return_value=15*1024**3) as memory,\
+                patch.object(c.shutil,'disk_usage',return_value=SimpleNamespace(free=21*1024**3)) as disk:
+            self.assertEqual(c.admission_details(job)['code'],'ready')
+
+            self.assertEqual(c.admission_details(job,running=True)['code'],'worker_busy')
+            memory.return_value=14*1024**3-1
+            self.assertEqual(c.admission_details(job)['code'],'memory')
+            self.assertIn('14.00 GiB required',c.admission_details(job)['message'])
+            memory.return_value=14*1024**3;disk.return_value=SimpleNamespace(free=20*1024**3-1)
+            self.assertEqual(c.admission_details(job)['code'],'storage')
+            disk.return_value=SimpleNamespace(free=20*1024**3)
+            self.assertEqual(c.admission_details(job)['code'],'ready')
+
+    def test_public_validation_failure_is_bounded_and_never_follows_a_link(self):
+        root=Path(self.tmp.name);path=root/'upload-inspection.json'
+        path.write_text(json.dumps({'ok':False,'detail':'SOURCE_INVALID: missing atom-site fields'}))
+        self.assertIn('missing atom-site fields',c.upload_failure(root))
+        path.write_bytes(b'x'*4097);self.assertIsNone(c.upload_failure(root))
+        path.unlink();path.symlink_to(root/'queue.sqlite')
+        with self.assertRaises(OSError):c.upload_failure(root)
+
     def test_restart_stops_previous_attempt_before_failing_it(self):
         job=self.submit({'mode':'M3','structure_id':'2KS4','auth_chains':[]})['id']
         with c.connect() as db:

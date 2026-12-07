@@ -5,9 +5,9 @@ final class InvalidSubmission extends RuntimeException {}
 
 const MODES = [
     'M1' => ['Structure by ID', 'Reference prediction', 'Identify membrane-binding residues in a reference structure.', '1RLW'],
-    'M2' => ['Upload a structure', 'Reference prediction', 'Identify membrane-binding residues from a PDB file you provide.', ''],
+    'M2' => ['Upload a structure', 'Reference prediction', 'Identify membrane-binding residues from a PDB or mmCIF structure you provide.', ''],
     'M3' => ['NMR ensemble by ID', 'Interface-site analysis', 'Find pockets near predicted membrane-binding residues across deposited NMR models.', '2KS4'],
-    'M4' => ['Upload an ensemble', 'Interface-site analysis', 'Compare membrane-interface pockets across the models in an uploaded PDB.', ''],
+    'M4' => ['Upload an ensemble', 'Interface-site analysis', 'Compare membrane-interface pockets across the models in an uploaded PDB or mmCIF structure.', ''],
     'M5' => ['Generate an ensemble', 'Interface-site analysis', 'Generate conformations from a reference structure and assess recurring interface sites.', '1RLW'],
 ];
 
@@ -61,9 +61,30 @@ function pdbModelCount(string $bytes, int $maxModels): int
         }
     }
     if ($open || (!$explicit && !$atoms)) {
-        throw new InvalidSubmission('No complete PDB model found. Direct upload accepts PDB; mmCIF is retrieved by ID.');
+        throw new InvalidSubmission('No complete PDB model found.');
     }
     return $explicit ? $models : 1;
+}
+
+function uploadInventory(string $filename, string $raw, int $maxModels): array
+{
+    $extension = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
+    if ($extension === 'pdb') {
+        return ['source_format' => 'pdb', 'source_model_count' => pdbModelCount($raw, $maxModels)];
+    }
+    if (!in_array($extension, ['cif', 'mmcif'], true)) {
+        throw new InvalidSubmission('Choose a .pdb, .cif or .mmcif structure file.');
+    }
+    if ($raw === '' || strlen($raw) > UPLOAD_LIMIT || preg_match('//u', $raw) !== 1
+        || preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', $raw)
+        || !preg_match('/\A(?:\s|#[^\r\n]*(?:\r?\n|\z))*data_[^\s]+(?:\s|\z)/i', $raw)
+        || !preg_match('/(?:^|\n)[ \t]*_atom_site\./i', $raw)) {
+        throw new InvalidSubmission('Upload a text mmCIF coordinate file no larger than 10 MB.');
+    }
+    // This is a bounded format preflight, not a second CIF parser. The existing
+    // scientific reader validates the complete atom-site table and model count
+    // inside the isolated worker, before any scientific calculation starts.
+    return ['source_format' => 'mmcif', 'source_model_count' => null];
 }
 
 function submission(string $mode, array $post, array $files, int $maxModels): array
@@ -82,13 +103,13 @@ function submission(string $mode, array $post, array $files, int $maxModels): ar
         $file = $files['structure'] ?? [];
         if (($file['error'] ?? null) !== UPLOAD_ERR_OK || !is_string($file['tmp_name'] ?? null)
             || !is_uploaded_file($file['tmp_name']) || ($file['size'] ?? 0) > UPLOAD_LIMIT) {
-            throw new InvalidSubmission('Choose a PDB file no larger than 10 MB.');
+            throw new InvalidSubmission('Choose a PDB or mmCIF file no larger than 10 MB.');
         }
         $raw = file_get_contents($file['tmp_name'], false, null, 0, UPLOAD_LIMIT + 1);
         if ($raw === false) {
             throw new InvalidSubmission('The upload could not be read.');
         }
-        $spec['source_model_count'] = pdbModelCount($raw, $maxModels);
+        $spec += uploadInventory(is_string($file['name'] ?? null) ? $file['name'] : '', $raw, $maxModels);
         $spec['source_sha256'] = hash('sha256', $raw);
         return [$spec, $raw];
     }

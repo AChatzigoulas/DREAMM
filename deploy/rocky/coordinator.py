@@ -104,6 +104,7 @@ def validate(spec):
         raise ValueError('invalid mode')
     upload=spec['mode'] in ('M2','M4')
     allowed={'mode','upload_id','source_sha256','source_model_count'} if upload else {'mode','structure_id','auth_chains'}
+    if upload and 'source_format' in spec:allowed.add('source_format')
     if spec['mode']=='M5':
         allowed.add('n_additional')
     if set(spec)!=allowed:
@@ -113,7 +114,11 @@ def validate(spec):
             raise ValueError('invalid upload')
         if not isinstance(spec['source_sha256'],str) or not TOKEN.fullmatch(spec['source_sha256']):
             raise ValueError('invalid upload checksum')
-        if type(spec['source_model_count']) is not int or not 1<=spec['source_model_count']<=20000:
+        fmt=spec.get('source_format','pdb')
+        if fmt not in ('pdb','mmcif'):
+            raise ValueError('invalid upload format')
+        count=spec['source_model_count']
+        if not (fmt=='mmcif' and count is None) and (type(count) is not int or not 1<=count<=20000):
             raise ValueError('invalid model inventory')
     else:
         if not isinstance(spec['structure_id'],str) or not re.fullmatch(r'[1-9][A-Z0-9]{3}',spec['structure_id']):
@@ -165,9 +170,14 @@ def request(body):
         spec=json.loads(row['spec'])
         position=db.execute("SELECT count(*) FROM jobs WHERE state='queued' AND rowid<=(SELECT rowid FROM jobs WHERE id=?)",
                             (row['id'],)).fetchone()[0] if row['state']=='queued' else None
+        running=db.execute("SELECT 1 FROM jobs WHERE state='running' LIMIT 1").fetchone() is not None
+    admission=admission_details(row['id'],running=running) if row['state']=='queued' else None
+    if admission and admission['code']=='ready' and position>1:
+        admission={'code':'queue_wait','message':'Queued — waiting for earlier submissions.'}
     return {'job':{'id':row['id'],'mode':spec['mode'],'structure_id':spec.get('structure_id'),
                    'state':row['state'],'created_at':row['created'],'started_at':row['started'],
-                   'finished_at':row['finished'],'stage':row['stage'] if row['state']=='running' else None,
+                   'finished_at':row['finished'],'stage':row['stage'] if row['state']=='running' else admission['message'] if admission else None,
+                   'admission':admission,
                    'queue_position':position,'publication':row['publication'],'warnings':[],
                    'failure':row['failure']}}
 
@@ -222,6 +232,33 @@ def queued_candidate(db,admitted=None):
     return db.execute("SELECT * FROM jobs WHERE state='queued' AND id IN ("+','.join('?' for _ in keys)+") ORDER BY rowid LIMIT 1",keys).fetchone()
 
 
+def runtime_installed():
+    return Path('/extra/deployment/install-full.complete').is_file()
+
+
+def admission_details(job,*,running=False):
+    """The same gates drive scheduling and the authenticated status response."""
+    def blocked(code,message):return {'code':code,'message':message}
+    try:
+        if not (STATE/'scientific-admission.enabled').is_file() and job not in qualification_jobs():
+            return blocked('disabled','Scientific execution is disabled by the administrator; this job remains queued.')
+        if not runtime_installed():
+            return blocked('installation','Waiting for the scientific installation to complete.')
+        if not os.path.ismount('/extra'):
+            return blocked('storage_unmounted','Scientific storage is not mounted; execution is paused.')
+        if running:
+            return blocked('worker_busy','Queued — waiting for the active scientific job to finish.')
+        available=memory_available();required=14*1024**3
+        if available<required:
+            return blocked('memory',f'Waiting for RAM: {available/1024**3:.2f} GiB available; {required/1024**3:.2f} GiB required for safe admission.')
+        available=shutil.disk_usage(ROOT).free;required=MIN_FREE+JOB_BYTES
+        if available<required:
+            return blocked('storage',f'Waiting for storage: {available/1024**3:.2f} GiB free; {required/1024**3:.2f} GiB required for safe admission.')
+        return blocked('ready','Queued — ready for the next worker admission check.')
+    except (OSError,ValueError,RuntimeError):
+        return blocked('monitor_unavailable','Admission safety checks are unavailable; execution is paused for administrator review.')
+
+
 def expire():
     cutoff=int(time.time())-7*86400
     with connect() as db:
@@ -240,7 +277,7 @@ def expire():
     with connect() as db:
         used={json.loads(r['spec']).get('upload_id') for r in db.execute('SELECT spec FROM jobs')}
     for path in (WEB/'uploads').iterdir():
-        if re.fullmatch(r'[a-f0-9]{32}\.pdb',path.name) and path.stem not in used:
+        if re.fullmatch(r'[a-f0-9]{32}\.(?:pdb|cif)',path.name) and path.stem not in used:
             info=path.lstat()
             if stat.S_ISREG(info.st_mode) and info.st_nlink==1 and info.st_mtime<time.time()-2*86400:
                 path.unlink()
@@ -257,7 +294,8 @@ def prepare(row, attempt):
     directory.mkdir(mode=0o700)
     user=pwd.getpwnam('dreamm-worker')
     if spec['mode'] in ('M2','M4'):
-        path=WEB/'uploads'/(spec['upload_id']+'.pdb')
+        name='source.cif' if spec.get('source_format','pdb')=='mmcif' else 'source.pdb'
+        path=WEB/'uploads'/(spec['upload_id']+Path(name).suffix)
         fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW)
         with os.fdopen(fd,'rb') as upload:
             info=os.fstat(upload.fileno())
@@ -272,7 +310,6 @@ def prepare(row, attempt):
         # A supplied upload must belong to this capability and source hash.
         # PHP uses HMAC(capability, source_sha256) as the upload identifier.
         # The capability itself is never persisted in the queue.
-        name='source.pdb'
     else:
         url='https://files.rcsb.org/download/'+spec['structure_id']+'.cif'
         opener=urllib.request.build_opener(NoRedirect())
@@ -351,6 +388,20 @@ def stage_for_commands(commands):
     return 'Scientific workflow'
 
 
+def upload_failure(directory):
+    try:fd=os.open(directory/'upload-inspection.json',os.O_RDONLY|os.O_NOFOLLOW)
+    except FileNotFoundError:return None
+    with os.fdopen(fd,'rb') as stream:
+        info=os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink!=1 or info.st_size>4096:return None
+        data=stream.read(4097)
+    if len(data)>4096:return None
+    result=json.loads(data)
+    if isinstance(result,dict) and result.get('ok') is False and isinstance(result.get('detail'),str):
+        return 'Uploaded structure rejected: '+''.join(c for c in result['detail'] if c.isprintable())[:200]
+    return None
+
+
 def execute(row):
     attempt=secrets.token_hex(16)
     with connect() as db:
@@ -375,7 +426,7 @@ def execute(row):
                 raise RuntimeError('Worker execution deadline exceeded')
             status=systemctl('show',unit,'-p','ActiveState','-p','Result','-p','ExecMainStatus').stdout
             if 'ActiveState=failed' in status:
-                raise RuntimeError('Scientific worker failed; private stage logs and checkpoints retained')
+                raise RuntimeError(upload_failure(directory) or 'Scientific worker failed; private stage logs and checkpoints retained')
             if 'ActiveState=inactive' in status:
                 if 'ExecMainStatus=0' not in status or 'Result=success' not in status:
                     raise RuntimeError('Worker exited unsuccessfully')
@@ -421,16 +472,12 @@ def scheduler():
             if time.monotonic()>=next_expiry:
                 expire()
                 next_expiry=time.monotonic()+3600
-            if not Path('/extra/deployment/install-full.complete').is_file():
-                continue
             admitted=None if (STATE/'scientific-admission.enabled').is_file() else qualification_jobs()
             if admitted=={}:
                 continue
-            if not os.path.ismount('/extra') or memory_available()<14*1024**3 or shutil.disk_usage(ROOT).free<MIN_FREE+JOB_BYTES:
-                continue
             with connect() as db:
                 row=queued_candidate(db,admitted)
-            if row:execute(row)
+            if row and admission_details(row['id'])['code']=='ready':execute(row)
         except Exception as error:
             print('Scheduler stopped safely:',type(error).__name__,flush=True)
             FAILED.set()
