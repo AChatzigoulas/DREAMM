@@ -1,0 +1,25 @@
+; Example dedicated pool. Provision users, writable directories and SELinux labels first.
+[dreamm]
+user = dreamm-web
+group = dreamm-web
+listen = /run/php-fpm/dreamm.sock
+listen.owner = apache
+listen.group = apache
+listen.mode = 0660
+pm = ondemand
+pm.max_children = 8
+clear_env = yes
+security.limit_extensions = .php
+request_terminate_timeout = 60s
+env[DREAMM_WEB_DATA] = /var/lib/dreamm-web
+env[DREAMM_QUEUE_SOCKET] = /run/dreamm/web-queue.sock
+; Set DREAMM_UPLOAD_MODELS after agreeing the worker's admitted upload envelope.
+php_admin_value[upload_max_filesize] = 10M
+php_admin_value[post_max_size] = 11M
+php_admin_value[memory_limit] = 128M
+php_admin_value[upload_tmp_dir] = /var/lib/dreamm-web/uploads
+php_admin_flag[display_errors] = off
+php_admin_flag[log_errors] = on
+php_admin_flag[expose_php] = off
+php_admin_flag[allow_url_fopen] = off
+php_admin_value[disable_functions] = exec,passthru,shell_exec,system,proc_open,popen,pcntl_exec

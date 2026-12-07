@@ -1,0 +1,11 @@
+module dreamm_queue 1.0;
+
+require {
+    type httpd_t;
+    type unconfined_service_t;
+    class unix_stream_socket connectto;
+}
+
+# Filesystem access remains restricted to the root:apache 0660 queue socket.
+# The coordinator authenticates SO_PEERCRED and per-job capabilities.
+allow httpd_t unconfined_service_t:unix_stream_socket connectto;

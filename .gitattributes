@@ -25,3 +25,7 @@ runtime/p2rank251-pdb-only.json -text !eol whitespace=cr-at-eol
 runtime/trusted-native.json -text !eol whitespace=cr-at-eol
 src/dreamm/data/p2rank251.json -text !eol whitespace=cr-at-eol
 src/dreamm/legacy_residues.py -text !eol whitespace=cr-at-eol
+# Versioned staging source; keep pinned frontend bundle bytes unchanged.
+deploy/** text eol=lf
+web/v1/** -text !eol whitespace=cr-at-eol
+web/v1/public/assets/molstar-5.13.0/** -whitespace

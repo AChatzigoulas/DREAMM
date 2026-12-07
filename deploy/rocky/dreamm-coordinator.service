@@ -1,0 +1,37 @@
+[Unit]
+Description=DREAMM private scientific queue
+After=network-online.target extra.mount
+Wants=network-online.target
+BindsTo=extra.mount
+RequiresMountsFor=/extra
+ConditionPathIsMountPoint=/extra
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+[Service]
+Type=simple
+Group=apache
+ExecStart=/usr/bin/python3 -I -B /opt/dreamm/deploy/rocky/coordinator.py
+Restart=on-failure
+RestartSec=10
+RuntimeDirectory=dreamm
+RuntimeDirectoryMode=0750
+UMask=0077
+KillMode=control-group
+TimeoutStopSec=60
+MemoryMax=512M
+TasksMax=64
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/extra/dreamm /run/dreamm
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER
+AmbientCapabilities=
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target

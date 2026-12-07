@@ -1,0 +1,3 @@
+html, body { margin: 0; height: 100%; background: #122c40; overflow: hidden; }
+#molecule { position: absolute; inset: 0; }
+.msp-state-snapshot-viewport-controls { display: none !important; }

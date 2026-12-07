@@ -1,0 +1,42 @@
+# DREAMM web application v1
+
+The public tree contains one front controller, local frontend assets and a pinned Mol* renderer. Private code separates validation, session capabilities, queue transport, publication reading and views. See the [compatibility inventory](COMPATIBILITY.md) and [frontend security notes](SECURITY.md).
+
+## Local preview on Windows
+
+From the repository root, use a local PHP CLI with PDO SQLite. The [official PHP 8.3.36 Windows build](https://www.php.net/downloads.php?os=windows&version=8.3) used for validation was checked against the published SHA-256 `1a097d52b7a68622cdc723073b61cc70caf79c941218ff65b2d8441dbc6b10d4` and unpacked under the ignored local staging tree.
+
+```powershell
+python -B web/v1/tests/stage_preview.py web/v1/.local/data
+$env:DREAMM_PREVIEW = '1'
+$env:DREAMM_WEB_DATA = (Resolve-Path web/v1/.local/data).Path
+$ext = (Resolve-Path web/v1/.local/php83/ext).Path
+& web/v1/.local/php83/php.exe -n -d "extension_dir=$ext" -d extension=pdo_sqlite -d upload_max_filesize=10M -d post_max_size=11M -S 127.0.0.1:8088 -t web/v1/public web/v1/public/index.php
+```
+
+Open `http://127.0.0.1:8088/`. Choose any mode and use **Explore frozen example** for results. M5 offers 1RLW, 3RUK and O95425-2. M3 and M4 use the retained 2KS4 result. A normal preview submission validates and queues the input in a dedicated local SQLite file. It stays queued until a worker exists. The preview database, sessions, uploads, runtime and fixture copies are local and ignored by Git. The preview backend rejects non-loopback requests.
+
+Run the HTTP suite with `python -B web/v1/tests/http_test.py web/v1/.local/php83/php.exe`. Run the authenticated Firefox suite with `python -B web/v1/tests/browser_test.py web/v1/.local/php83/php.exe "C:\Program Files\Mozilla Firefox\firefox.exe"`. Add `--fallback` to verify the WebGL-disabled view. These tests use disposable profiles and data directories, bind only loopback, and stop their servers on exit. Run `tests/coordinator_socket_test.py` with a Linux PHP CLI to exercise AF_UNIX against a fake coordinator. The local Windows PHP build does not expose the Unix stream transport.
+
+## Rocky integration
+
+Use a maintained Rocky PHP stream such as the [Rocky 9 PHP 8.3 AppStream](https://docs.rockylinux.org/latest/es/releases/release_notes/9_6/), with `httpd`, `mod_ssl`, `php-fpm`, `php-cli` and `php-common` providing sessions, JSON and the standard stream API. Confirm availability and support on the actual VM. PDO SQLite is required for preview only. The application targets PHP 8.2+ language features. Use Apache `mod_proxy`, `mod_proxy_fcgi`, `mod_ssl`, `mod_dir` and `mod_headers`. The supplied config examples are uninstalled. Bind a dedicated FPM pool socket and keep SELinux enforcing. Set `DREAMM_UPLOAD_MODELS` to the coordinator’s admitted model envelope. Apply deployment-side request rate, disk/retention and FPM admission limits. Mount published artifacts read-only for PHP. Keep PHP session and upload directories private, with upload handoff scoped to the coordinator. Verify Unix peer credentials, path ownership and configured limits in staging.
+
+`CoordinatorQueue` uses newline-delimited JSON over a private Unix socket. It never writes the live SQLite file directly. The [Rocky staging deployment](../../deploy/rocky/README.md) supplies the versioned coordinator, isolated worker and publication adapters for this contract. Its native scientific qualification and public-exposure status are recorded separately there. The older prototype is retained as historical integration evidence. The two transport operations are:
+
+| Operation | Request data | Response data |
+| --- | --- | --- |
+| `submit` | `spec`, 256-bit `capability`, idempotent `request`; spec contains a mode and ID/chains/count or private upload ID, SHA-256 and observed model count | `id` (32 lowercase hex), or `error: conflict` for same key with different input |
+| `status` | `id`, `capability` | `job` with matching ID, mode, state and optional authoritative timestamps, stage, warnings, failure and FIFO position. On success, include a private publication nonce. Return `error: not_found` for unauthorized or missing jobs |
+
+Both directions carry `schema: dreamm-web-queue/1`. Coordinator admission must independently revalidate upload bytes/hash, chain identity, input structure formats, model completeness and scientific limits. ID modes acquire and validate mmCIF inside the controlled backend. Direct uploads remain PDB-only under the existing contracts. The server renders a result only for the authenticated current successful publication. The worker/broker must publish an immutable `published/<job>/<publication>/manifest.json` and its files together. The manifest uses `dreamm-web-result/1`, a summary and keyed artifacts containing `name`, `role`, `label`, `bytes` and `sha256`. Include original files even when a derived browser table is also provided. See the staged sample manifests for concrete fields. Keep protected exports read-only and enforce quotas and retention outside requests. The recovery key is a bearer credential. Exclude request bodies from web tracing and configure session retention and authorized job retention explicitly.
+
+## Scientific visualization
+
+The local [Mol* v5.13.0 release](https://github.com/molstar/molstar/releases/tag/v5.13.0) is pinned by registry signature, archive integrity and bundle hashes in `config/molstar-lock.json`. It loads complete single-frame PDBs, verifies rendered atom serials and colors published membrane calls, pocket atoms and associated residues separately. Selecting a ranked site opens an occurrence if the current frame lacks one. Later frame changes preserve the selected site and clear its pocket and interface layers when it is absent. Atom detail and a verified Cα fallback are available. Result tables and authorized original exports work without WebGL.
+
+Publish an optional `viewer-map` artifact with role `viewer-map` and schema `dreamm-viewer/1`. Each ordered frame uses a contiguous `frame-00` through `frame-50` artifact ID, an index, predictor filename, full SHA-256 and atomic count. The frame includes membrane residue identities and their exact atom serials, plus P2Rank pockets with published serials, scores and associated reference residue UIDs. Ranked-site records link to the original frame and pocket identities and carry observed frame counts. The preview builder demonstrates the adapter against frozen evidence. Use the **exact P2Rank input bytes** for ensemble frame artifacts. An aligned or prepared export with a different fingerprint cannot be substituted. Publications without a viewer map still render scientific tables and downloads.
+
+Rocky must serve the frontend over HTTPS for browser SHA-256. Keep the example Apache asset location limited to the two public renderer scripts, with the required JavaScript MIME and anonymous CORS. Keep result, viewer-map, structure and attachment responses private. Preserve both the parent CSP and the renderer route’s separate opaque sandbox CSP. Verify the two policies, FPM session directory permissions and authenticated artifact delivery through the actual HTTPS virtual host before exposing jobs.
+
+Historical unauthenticated bookmarks do not authorize new jobs. The manual, video, datasets and compound references use fixed legacy URLs and require separately staged approved files under `resources/`, with the same manifest format. The scientific worker, predictor, queue and checkpoint code remain outside this application tree.

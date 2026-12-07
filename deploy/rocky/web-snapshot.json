@@ -1,0 +1,154 @@
+{
+  "source": "owner-approved web/v1 workspace",
+  "standalone_baseline": "8199ac3b9379b380150335ccfe6b0da30b8696c7",
+  "files": {
+    ".gitignore": {
+      "bytes": 9,
+      "sha256": "3cc0a0c622293c9ae41d04d6b66be375dfbe82ca1a00ffda5ddcabc53b49de48"
+    },
+    "app/Application.php": {
+      "bytes": 11389,
+      "sha256": "27a9166eafb4717c8fe5075491bb7a15601b889f0423da5ac20eb4a62f953ebd"
+    },
+    "app/Artifacts.php": {
+      "bytes": 4181,
+      "sha256": "fe46440ffa9acb852f38c989ff0d455aa71410bbef70782f9217a1b0ac55f311"
+    },
+    "app/Queue.php": {
+      "bytes": 5310,
+      "sha256": "4f96b07d7791e190a3e2affae087b54ff46c93a6cadb0736f6339015548a1d17"
+    },
+    "app/Security.php": {
+      "bytes": 3032,
+      "sha256": "b05fb8f97c6a86a71c988352a4974b5ce4ab2760b407cf5f29937cf242f0b97b"
+    },
+    "app/Submission.php": {
+      "bytes": 5289,
+      "sha256": "682bc52a94dbd18d80c0b13bf09ef784a77dfdeb0011a30f2a848080c6a58244"
+    },
+    "COMPATIBILITY.md": {
+      "bytes": 3918,
+      "sha256": "7fcfe50cd9adf4d94c3ca745e977d3bfba95eb148e0b71ee82a0f01d7a2db1bc"
+    },
+    "config/molstar-lock.json": {
+      "bytes": 1095,
+      "sha256": "1083f464cbcf1ac54c62ebec9ff263bb6af2655e2828c86743d5b4be8578b1a7"
+    },
+    "config/preview.sql": {
+      "bytes": 280,
+      "sha256": "029115600a0132c0dbb92a330c29585cb5b7fb3bbbad5d9a9c1e2c1bc6c5f68d"
+    },
+    "config/rocky-fpm.conf.example": {
+      "bytes": 941,
+      "sha256": "59ddaf2280e093d90f11ca89416c38b879a8a6c5951bf8fdb62efc4ac1250ca8"
+    },
+    "config/rocky-httpd.conf.example": {
+      "bytes": 832,
+      "sha256": "1487341f908463b3a55d5c09bd8488efea791206bfceb71ccc82dab17b33ac33"
+    },
+    "public/assets/app.js": {
+      "bytes": 1970,
+      "sha256": "bd94df55e8ae608583ee52ae71ee25915efe8357467dda1cc8687c4974abb8a3"
+    },
+    "public/assets/molstar-5.13.0/LICENSE": {
+      "bytes": 1088,
+      "sha256": "aa42900c6ea7bfcf22d25a4c369025e01a526c66501fd9193f9a8aecee7a0753"
+    },
+    "public/assets/molstar-5.13.0/molstar.css": {
+      "bytes": 72904,
+      "sha256": "22fbf73b75c11ef57687d08437c95dbfe8430ea895264f6da2b9b01e28bacc49"
+    },
+    "public/assets/molstar-5.13.0/molstar.js": {
+      "bytes": 5268685,
+      "sha256": "13b85d8dd4e1f2722c1ce7045361ae5a4a1f5a4b6fedb967d021b2b72831a8b1"
+    },
+    "public/assets/style.css": {
+      "bytes": 11071,
+      "sha256": "2bc11f7d8c2d185c1c74f23f19ab60c673a20e1f380aee1cbe25db1936f02909"
+    },
+    "public/assets/trace.svg": {
+      "bytes": 17634,
+      "sha256": "66814adce905f3f43b76468ec857f64a318b8704404295f24470042b7e367418"
+    },
+    "public/assets/viewer-frame.css": {
+      "bytes": 191,
+      "sha256": "12ca1845080fda37b394b1fa5b8c63976d2fa0b6390a092bea606fc47c77e9a5"
+    },
+    "public/assets/viewer-frame.js": {
+      "bytes": 6716,
+      "sha256": "78d4b76812c1b08f919cf8b338996e4b51bc5daf19883ca8db5483fb4cba1b39"
+    },
+    "public/assets/viewer.js": {
+      "bytes": 17282,
+      "sha256": "726021608b77223104c5bd88646b4801aab00f44138419827835190c6b2d18de"
+    },
+    "public/index.php": {
+      "bytes": 2603,
+      "sha256": "f695f2bccabf7fae164dbae341a85b2d0f02e35dfa7311f7bef321c2d756e8ef"
+    },
+    "README.md": {
+      "bytes": 7497,
+      "sha256": "aede39df62e0a314430ca0cf4e2a694b99ab03642480775a57ef84523e0fb2af"
+    },
+    "SECURITY.md": {
+      "bytes": 2329,
+      "sha256": "a15c3aea1cef427caf832f06c66edc3e062655be8b63e7e7635f80b10e296c7f"
+    },
+    "tests/browser_test.py": {
+      "bytes": 16339,
+      "sha256": "c135bd454283ee95132f70dad89a7f5fa922dcc5619a0bc4e3e8500c96281f0e"
+    },
+    "tests/coordinator_socket_test.py": {
+      "bytes": 3677,
+      "sha256": "2d13d22dd583c2fc3a1eb9bf3064f5fc415a75a6762d5c5f3c4a97af5ca25d80"
+    },
+    "tests/http_test.py": {
+      "bytes": 16268,
+      "sha256": "de2ac08825d57e32e8431941138d5af0cb0f8469acbcaf3c600130211e1c0cfb"
+    },
+    "tests/stage_preview.py": {
+      "bytes": 9743,
+      "sha256": "5af2b340d222db2d82533398bbce3673e173adcd9e36ab1d5d875712d2ef59fa"
+    },
+    "tests/viewer_evidence.py": {
+      "bytes": 8059,
+      "sha256": "ce26be94b1700d31d8380d2d22b804d121971b3d774adbdbea35d9c1b25cd809"
+    },
+    "tests/visual_check.py": {
+      "bytes": 1247,
+      "sha256": "70f6da792043d0101a5f45b15db700de5033b3662168343eb0653e145de6e1be"
+    },
+    "views/error.php": {
+      "bytes": 263,
+      "sha256": "41660732127f24cdb4f3a26ddaba33f0810c65c25b9333074065a6a185f0d2d4"
+    },
+    "views/home.php": {
+      "bytes": 5653,
+      "sha256": "ea2b1487a0ab7900f31b3b1c67bea5848b785870fcd30f1f6d70a2ae467ce7af"
+    },
+    "views/layout.php": {
+      "bytes": 1166,
+      "sha256": "ee4a940e0cf0e3ac89fc4dafb1e08cf96e9148ee6311d1dfc3c9b5b8e6074dc6"
+    },
+    "views/molecular-frame.php": {
+      "bytes": 1732,
+      "sha256": "d563d943815d948ae82d15ff37fc260472cb7f4e196c6577ce79769de8234ddc"
+    },
+    "views/recover.php": {
+      "bytes": 530,
+      "sha256": "8003590c98326a745870f4a2273adb2ef173b66640c8f92b949c20c22d109c47"
+    },
+    "views/resources.php": {
+      "bytes": 669,
+      "sha256": "a28485ba24c0c70979578ba3f44452f13ca908ba56a6c048b199e9d89c5a0abb"
+    },
+    "views/results.php": {
+      "bytes": 7690,
+      "sha256": "ebe32e58c7f7be2d2eeccb2901260b0a5784878db915aa062ead154a1bd6e219"
+    },
+    "views/status.php": {
+      "bytes": 2074,
+      "sha256": "4d7d87695cfddf246ae4b33cb304e777459e863ad4c4ce23e99d2941d02eab9d"
+    }
+  }
+}

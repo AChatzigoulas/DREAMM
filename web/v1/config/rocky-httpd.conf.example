@@ -1,0 +1,22 @@
+# Include within the TLS VirtualHost after setting the real paths and FPM socket.
+DocumentRoot "/srv/dreamm/releases/v1/public"
+<Directory "/srv/dreamm/releases/v1/public">
+    AllowOverride None
+    Options -Indexes -ExecCGI -Includes -MultiViews
+    Require all granted
+    DirectoryIndex index.php
+    AcceptPathInfo Off
+    LimitRequestBody 10065536
+    FallbackResource /index.php
+    <FilesMatch "^(?!index\.php$).*\.php$">
+        Require all denied
+    </FilesMatch>
+    <Files "index.php">
+        SetHandler "proxy:unix:/run/php-fpm/dreamm.sock|fcgi://localhost/"
+    </Files>
+</Directory>
+<LocationMatch "^/assets/(molstar-5\.13\.0/molstar\.js|viewer-frame\.js)$">
+    ForceType text/javascript
+    Header always set Access-Control-Allow-Origin "*"
+    Header always set X-Content-Type-Options "nosniff"
+</LocationMatch>

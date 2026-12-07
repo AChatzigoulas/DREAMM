@@ -1,0 +1,248 @@
+<?php
+declare(strict_types=1);
+
+final class HttpError extends RuntimeException
+{
+    public function __construct(public readonly int $status, string $message) { parent::__construct($message); }
+}
+
+function render(string $view, array $data = [], int $code = 200): void
+{
+    http_response_code($code);
+    header('Content-Type: text/html; charset=utf-8');
+    extract($data, EXTR_SKIP);
+    require __DIR__ . '/../views/layout.php';
+}
+
+function redirect(string $path, int $code = 303): void
+{
+    header('Location: ' . $path, true, $code);
+}
+
+function validCapability(mixed $token): bool
+{
+    return is_string($token) && preg_match('/^[a-f0-9]{64}$/D', $token) === 1;
+}
+
+function rememberJob(string $id, string $capability): void
+{
+    $_SESSION['jobs'][$id] = $capability;
+    if (count($_SESSION['jobs']) > 100) {
+        array_shift($_SESSION['jobs']);
+    }
+}
+
+function cleanStatus(array $job): array
+{
+    if (!isset(MODES[$job['mode'] ?? '']) ||
+        !in_array($job['state'] ?? null, ['queued', 'running', 'succeeded', 'failed', 'cancelled'], true)) {
+        throw new QueueUnavailable();
+    }
+    $state = $job['state'];
+    $created = is_int($job['created_at'] ?? null) ? $job['created_at'] : null;
+    $end = in_array($state, ['queued', 'running'], true) ? time() : ($job['finished_at'] ?? null);
+    return ['id' => $job['id'], 'mode' => $job['mode'], 'state' => $state,
+        'structure_id' => is_string($job['structure_id'] ?? null) ? $job['structure_id'] : null,
+        'elapsed_seconds' => is_int($end) && $created !== null ? max(0, $end - $created) : null,
+        'stage' => is_string($job['stage'] ?? null) ? substr($job['stage'], 0, 160) : null,
+        'queue_position' => $state === 'queued' && is_int($job['queue_position'] ?? null) && $job['queue_position'] > 0
+            ? $job['queue_position'] : null,
+        'warnings' => array_slice(array_values(array_filter((array) ($job['warnings'] ?? []), 'is_string')), 0, 8),
+        'failure' => $state === 'failed' && is_string($job['failure'] ?? null) ? substr($job['failure'], 0, 300) : null];
+}
+
+function deliver(ResultFiles $files, string $id, bool $view): void
+{
+    [$item, $stream] = $files->open($id);
+    $type = strtolower(pathinfo($item['name'], PATHINFO_EXTENSION));
+    if ($view && ($type !== 'pdb' || ($item['role'] ?? '') !== 'structure' || $item['bytes'] > UPLOAD_LIMIT)) {
+        fclose($stream);
+        throw new HttpError(404, 'Structure preview unavailable.');
+    }
+    header('Content-Type: ' . ($view ? 'text/plain; charset=us-ascii' : ResultFiles::TYPES[$type]));
+    header('Content-Length: ' . $item['bytes']);
+    header('Content-Disposition: ' . ($view ? 'inline' : 'attachment') . '; filename="' . $item['name'] . '"');
+    fpassthru($stream);
+    fclose($stream);
+}
+
+function legacyPost(string $path, array $post, array $files): array
+{
+    [$mode, $source] = match ($path) {
+        '/upload.php' => ['M1', 'pdb_code'], '/upload2.php' => ['M2', 'fileToUpload'],
+        '/upload3.php' => ['M3', 'nmr'], '/upload4.php' => ['M4', 'fileToUpload2'],
+        '/upload5.php' => ['M5', 'exprose'],
+    };
+    $result = ['mode' => $mode, 'csrf' => $post['csrf'] ?? null, 'nonce' => $post['nonce'] ?? null];
+    if (in_array($mode, ['M2', 'M4'], true)) {
+        return [$result, ['structure' => $files[$source] ?? []]];
+    }
+    $result += ['structure_id' => $post[$source] ?? null, 'chains' => $post['chains'] ?? null];
+    if ($mode === 'M5') {
+        $result['n_additional'] = $post['nconfs'] ?? null;
+    }
+    return [$result, []];
+}
+
+function form(string $mode, bool $preview, array $post = [], ?string $error = null, int $code = 200): void
+{
+    $nonce = $post['nonce'] ?? null;
+    render('home', ['mode' => isset(MODES[$mode]) ? $mode : 'M1', 'preview' => $preview, 'post' => $post,
+        'error' => $error, 'nonce' => jobId($nonce) ? $nonce : bin2hex(random_bytes(16)), 'title' => 'Predict membrane interactions'], $code);
+}
+
+function dispatch(JobQueue $queue, string $root, bool $preview, int $maxModels): void
+{
+    $path = explode('?', $_SERVER['REQUEST_URI'] ?? '/', 2)[0];
+    $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+    $legacy = ['/upload.php', '/upload2.php', '/upload3.php', '/upload4.php', '/upload5.php'];
+    if ($method === 'POST' && in_array($path, ['/submit', '/example', ...$legacy], true)) {
+        if ((int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > UPLOAD_LIMIT + 65536) {
+            throw new HttpError(413, 'The request exceeds the upload limit.');
+        }
+        [$post, $files] = in_array($path, $legacy, true) ? legacyPost($path, $_POST, $_FILES) : [$_POST, $_FILES];
+        requireCsrf($post);
+        $mode = field($post, 'mode');
+        try {
+            $nonce = field($post, 'nonce');
+            if (!jobId($nonce)) {
+                throw new InvalidSubmission('Open a fresh submission form.');
+            }
+            $capability = hash_hmac('sha256', 'job:' . $nonce, $_SESSION['secret']);
+            if ($path === '/example') {
+                if (!$preview || !isset(MODES[$mode])) {
+                    throw new HttpError(404, 'Example unavailable.');
+                }
+                $sample = $mode === 'M5' ? field($post, 'sample') : '';
+                if (!in_array($sample, ['', '1RLW', '3RUK', 'O95425-2'], true)) {
+                    throw new InvalidSubmission('Choose an available example.');
+                }
+                $spec = ['mode' => $mode, 'preview_sample' => $sample ?: true,
+                    'structure_id' => $sample ?: (in_array($mode, ['M1', 'M2', 'M5'], true) ? '1RLW' : '2KS4')];
+            } else {
+                [$spec, $upload] = submission($mode, $post, $files, $maxModels);
+                if ($upload !== null) {
+                    $spec['upload_id'] = stageUpload($root, $capability, $upload, $spec['source_sha256']);
+                }
+            }
+            $id = $queue->submit($spec, $capability, $nonce);
+            rememberJob($id, $capability);
+            redirect('/jobs/' . $id);
+        } catch (InvalidSubmission $error) {
+            form($mode, $preview, $post, $error->getMessage(), 422);
+        } catch (QueueConflict) {
+            unset($post['nonce']);
+            form($mode, $preview, $post, 'This request was already used. Review the form and submit again.', 409);
+        } catch (QueueUnavailable) {
+            form($mode, $preview, $post, 'The scientific queue is temporarily unavailable. Retry this form later.', 503);
+        }
+        return;
+    }
+    if ($path === '/recover' && $method === 'POST') {
+        requireCsrf($_POST);
+        $parts = explode('.', field($_POST, 'key'), 2);
+        if (count($parts) !== 2 || !jobId($parts[0]) || !validCapability($parts[1])
+            || $queue->status($parts[0], $parts[1]) === null) {
+            throw new HttpError(404, 'The recovery key did not match an available job.');
+        }
+        session_regenerate_id(true);
+        rememberJob($parts[0], $parts[1]);
+        redirect('/jobs/' . $parts[0]);
+        return;
+    }
+    if ($method !== 'GET') {
+        header('Allow: GET, POST');
+        throw new HttpError(405, 'This method is unavailable here.');
+    }
+    if (in_array($path, ['/index.php', '/index-old.php', '/busy.php'], true)) {
+        redirect('/', 302);
+        return;
+    }
+    if ($path === '/') {
+        form(is_string($_GET['mode'] ?? null) ? $_GET['mode'] : 'M1', $preview);
+        return;
+    }
+    if ($path === '/recover') {
+        render('recover', ['preview' => $preview, 'title' => 'Recover a job']);
+        return;
+    }
+    if ($path === '/resources') {
+        render('resources', ['preview' => $preview, 'title' => 'Resources']);
+        return;
+    }
+    $resource = ['/download_datasets.php' => 'datasets', '/manual.pdf' => 'manual', '/DREAMM_subbed.mp4' => 'video',
+        '/PMP_modulators.pdf' => 'compounds'];
+    if (isset($resource[$path])) {
+        if (!is_dir($root . '/resources')) {
+            throw new HttpError(404, 'This resource has not been staged in this environment.');
+        }
+        session_write_close();
+        deliver(new ResultFiles(privateDirectory($root . '/resources')), $resource[$path], false);
+        return;
+    }
+    if (preg_match('~^/(?:queued[23]?|waiting[23]?|downloads2?|download_results)\.php$~D', $path)) {
+        if (jobId($_GET['job'] ?? null)) {
+            redirect('/jobs/' . $_GET['job'], 302);
+            return;
+        }
+        throw new HttpError(410, 'This legacy bookmark does not contain a recoverable job identity.');
+    }
+    if (!preg_match('~^/jobs/([a-f0-9]{32})(?:/(status|results|viewer-map|files/([a-z0-9-]{1,64})|structure/([a-z0-9-]{1,64})))?$~D',
+        $path, $match)) {
+        throw new HttpError(404, 'Page not found.');
+    }
+    $id = $match[1];
+    $token = $_SESSION['jobs'][$id] ?? null;
+    session_write_close();
+    $job = validCapability($token) ? $queue->status($id, $token) : null;
+    if ($job === null) {
+        throw new HttpError(404, 'Job unavailable in this session. Use your recovery key to regain access.');
+    }
+    $status = cleanStatus($job);
+    $section = $match[2] ?? '';
+    if ($section === 'status') {
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode($status, JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR);
+        return;
+    }
+    if ($section === '') {
+        render('status', ['job' => $status, 'preview' => $preview, 'key' => $id . '.' . $token, 'title' => 'Job status']);
+        return;
+    }
+    if ($status['state'] !== 'succeeded') {
+        throw new HttpError(404, 'Published results are unavailable.');
+    }
+    if ($preview && in_array($job['sample'] ?? null, ['reference', 'ensemble', 'generated', 'generated-3ruk', 'generated-af'], true)) {
+        $directory = $root . '/fixtures/' . $job['sample'];
+    } elseif (!$preview && jobId($job['publication'] ?? null)) {
+        $published = privateDirectory($root . '/published');
+        $jobRoot = $published . DIRECTORY_SEPARATOR . $id;
+        if (privateDirectory($jobRoot) !== $jobRoot) {
+            throw new HttpError(404, 'Published results are unavailable.');
+        }
+        $directory = $jobRoot . DIRECTORY_SEPARATOR . $job['publication'];
+    } else {
+        throw new HttpError(404, 'Published results are unavailable.');
+    }
+    $files = new ResultFiles(privateDirectory($directory));
+    if ($section === 'results') {
+        $molecularViewer = ($files->items()['viewer-map']['role'] ?? null) === 'viewer-map';
+        if ($molecularViewer) {
+            headersForApp(true);
+        }
+        render('results', ['job' => $status, 'files' => $files, 'preview' => $preview, 'title' => 'Scientific results',
+            'molecularViewer' => $molecularViewer]);
+    } elseif ($section === 'viewer-map') {
+        $meta = $files->items()['viewer-map'] ?? null;
+        if (($meta['role'] ?? null) !== 'viewer-map' || ($meta['bytes'] ?? PHP_INT_MAX) > 8 * 1024 * 1024) {
+            throw new HttpError(404, 'Structure annotations unavailable.');
+        }
+        [$item, $stream] = $files->open('viewer-map');
+        header('Content-Type: application/json; charset=utf-8');
+        header('Content-Length: ' . $item['bytes']);
+        fpassthru($stream);
+        fclose($stream);
+    } else {
+        deliver($files, ($match[3] ?? '') ?: ($match[4] ?? ''), str_starts_with($section, 'structure/'));
+    }
+}
