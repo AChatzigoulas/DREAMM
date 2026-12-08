@@ -1,0 +1,11 @@
+[Unit]
+Description=Check DREAMM IP certificate renewal four times daily
+
+[Timer]
+OnCalendar=*-*-* 00/6:00:00
+RandomizedDelaySec=1800
+Persistent=yes
+Unit=dreamm-cert-renew.service
+
+[Install]
+WantedBy=timers.target

@@ -19,7 +19,9 @@ versioned correction. Namespace and ordinary-prefix path tests cover it.
 NEW-VM is `snf-86998.ok-kno.grnetcloud.net`, IPv4 `83.212.81.125`.
 Rocky 9.3 was upgraded through official Rocky repositories to 9.9. The updated
 kernel `5.14.0-741.29.1.el9_9.x86_64` has booted. SELinux remains enforcing.
-The host firewall permits SSH and DHCPv6-client; HTTP/S remains closed externally.
+The host firewall permits SSH and DHCPv6-client, plus destination-specific IPv4
+ports 80/443 at `83.212.81.125`. HTTP serves ACME tokens only; HTTPS serves
+password-protected staging. No production DNS was changed.
 PHP 8.3.37 comes from Rocky's PHP 8.3 AppStream. Apache and PHP-FPM use their
 distribution security updates.
 
@@ -304,22 +306,104 @@ Focused resource acceptance verified:
 
 ## Web staging and SELinux
 
-Apache listens on `127.0.0.1:8443` only. Staging uses a locally generated,
-90-day TLS certificate with localhost and the VM hostname as SANs. Automated
-acceptance trusts that exact certificate. Public DNS, public HTTP/S firewall
-rules and the production certificate remain cutover work.
+Owner-authorized public staging is **https://83.212.81.125**.
+[`apache-public.conf`](apache-public.conf) binds that IPv4 address on port 443
+with a publicly trusted Let's Encrypt IP certificate. The optional administrative
+`127.0.0.1:8443` listener retains its original local certificate. Both include
+[`apache-application.conf`](apache-application.conf), which requires Apache
+Basic authentication on forms, APIs, results, downloads, recovery and assets.
+The bcrypt password database is outside webroot at
+`/etc/httpd/auth/dreamm-staging.htpasswd` (root:apache, 0640). Credentials are
+provided separately, never in Git, URLs, request logs or this document. The
+application's session/job-capability checks still apply after the staging login.
+Tunnel sessions do not automatically become sessions on the public IP; restore
+existing jobs with their normal private recovery keys.
+
+[`apache-acme.conf`](apache-acme.conf) binds IPv4 port 80. It serves only
+`/.well-known/acme-challenge/<token>` from root-owned `/var/lib/dreamm-acme`.
+Other HTTP paths return 404: no application or password prompt over plaintext.
+Port 80 remains available for renewal, without bypassing HTTPS authentication.
 
 Unused image-default `rpcbind.service`, `rpcbind.socket` and `nfs-client.target`
 were disabled after confirming no NFS mounts, exports or application dependency.
 TCP/UDP 111 no longer listens on either address family. The effective inet
-firewall permits SSH, link-local DHCPv6 and required ICMP, with no RPC or HTTP/S
-accept rule. The cloud firewall was not changed.
+firewall permits SSH, link-local DHCPv6 and required ICMP. Its only added accept
+rules are destination-specific IPv4 TCP 80/443 for `83.212.81.125`, in runtime
+and permanent configuration. There is no IPv6 web listener or IPv6 web accept
+rule. The cloud firewall was not changed.
 
 The main CSP and opaque Mol* iframe sandbox are preserved. Published scientific
 CSV/PDB/PML/XLSX/ZIP bytes are retained. The renderer adapter translates exported
 insertion-coded residue labels through explicit author/prepared mappings, without
 changing the scientific exports. Only complete successful attempts can be
-published.
+published. Apache authentication initially blocked the opaque renderer's
+anonymous script requests. When Apache supplies an authenticated `REMOTE_USER`,
+the renderer now uses credentialed CORS for exactly its two SRI-pinned scripts.
+Only those immutable script responses allow origin `null` and credentials;
+application APIs, viewer maps and structures have no such CORS permission.
+The sandbox retains `allow-scripts` without `allow-same-origin`; the parent CSP
+and the renderer's network restrictions were not weakened.
+
+### IP certificate operation
+
+Certbot 5.10.0 runs in `/opt/dreamm/acme` on official Rocky Python 3.12.16,
+separate from scientific Python. Its 18 wheels were verified against official
+PyPI hashes and installed with `--require-hashes`; the reproducible closure is
+[`certbot-requirements.txt`](certbot-requirements.txt). The selected Let's Encrypt
+[`shortlived` profile](https://letsencrypt.org/docs/profiles/#shortlived) issues
+IP certificates lasting approximately 160 hours. The initial certificate covers
+only `83.212.81.125`, expiring **2026-12-14 22:30:17 UTC**. Account and ECDSA
+private keys were generated on NEW-VM and remain root-private. Registration
+used no email address rather than inventing one.
+
+Reproduce the client with official Rocky `python3.12`/`python3.12-pip` packages,
+`python3.12 -m venv /opt/dreamm/acme`, and its pip `install --require-hashes -r`
+the lock above. Configure the Apache includes and password file before exposure.
+Label `/var/lib/dreamm-acme(/.*)?` as `httpd_sys_content_t` and
+`/etc/letsencrypt(/.*)?` as `cert_t`. Use interactive `htpasswd -B -C 10` when
+rotating the password; never pass a password as a command argument. Issue with:
+
+```sh
+sudo /opt/dreamm/acme/bin/certbot certonly --non-interactive --agree-tos \
+  --register-unsafely-without-email --webroot -w /var/lib/dreamm-acme \
+  --ip-address 83.212.81.125 --required-profile shortlived \
+  --cert-name dreamm-staging-ip --key-type ecdsa --elliptic-curve secp256r1 \
+  --deploy-hook /opt/dreamm/deploy/rocky/acme-reload.sh
+```
+
+The lineage is `/etc/letsencrypt/live/dreamm-staging-ip/`.
+[`dreamm-cert-renew.timer`](dreamm-cert-renew.timer) is enabled and checks four
+times daily, randomized by up to 30 minutes, with persistent catch-up. Its
+[`service`](dreamm-cert-renew.service) uses Certbot's due/ARI logic, checks at
+least two days of validity and reports failure through systemd.
+[`acme-reload.sh`](acme-reload.sh) restores certificate labels, checks Apache
+configuration and reloads gracefully after successful issuance/renewal.
+Maintenance commands:
+
+```sh
+sudo /opt/dreamm/acme/bin/certbot renew --cert-name dreamm-staging-ip \
+  --dry-run --run-deploy-hooks
+systemctl list-timers dreamm-cert-renew.timer
+systemctl status dreamm-cert-renew.service
+journalctl -u dreamm-cert-renew.service
+```
+
+The renewal dry run passed against the Let's Encrypt staging CA, including the
+real deploy hook, while preserving the trusted production certificate. A normal
+renewal-service invocation passed too. Short validity makes timer/service failure
+review essential; a dry run cannot prove future network or CA availability.
+Protect CA/TLS keys and credentials in any future backup policy.
+
+External Windows trust/IP-name checks passed without certificate exceptions.
+All five forms, CSRF/invalid-submission checks, existing M1–M5 status/results,
+hash-verified archive downloads and cross-session denials passed behind Basic
+authentication. Anonymous/incorrect-password requests were denied, including
+renderer assets. Chrome 158 rendered the actual M5 Mol* scene, three-frame
+navigation and ranked-site highlighting (110 associated atoms), including a
+390-pixel mobile layout. Optional Mol* data-URI WASM requests remain CSP-blocked
+with working fallback rendering. XR/blob-extension warnings and the missing
+favicon were recorded, without weakening CSP or adding unrelated changes.
+No scientific calculation was repeated for HTTPS acceptance.
 
 ZIP, CSV and viewer-map construction runs inside the existing unprivileged job
 unit. After that unit stops, the root broker promotes only bounded, hash-verified
@@ -492,7 +576,8 @@ web listener stayed `127.0.0.1:8443`. General admission remained closed during
 this initial acceptance; it was enabled later only for the owner-authorized
 private manual tests described above.
 
-Before public cutover, obtain owner authorization for DNS/public exposure and a
-publicly trusted production certificate. Resolve or explicitly assess the cloud
+Public password-protected IP staging was authorized on 2026-12-08. Production
+DNS and removal of the staging gate still require owner authorization.
+Resolve or explicitly assess the cloud
 host mitigation limitations and define off-VM backup/restore arrangements. No
 OLD-VM, DNS, public Git branch, tag or release was changed by this deployment.
