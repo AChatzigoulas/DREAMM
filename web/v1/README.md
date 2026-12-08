@@ -11,7 +11,7 @@ python -B web/v1/tests/stage_preview.py web/v1/.local/data
 $env:DREAMM_PREVIEW = '1'
 $env:DREAMM_WEB_DATA = (Resolve-Path web/v1/.local/data).Path
 $ext = (Resolve-Path web/v1/.local/php83/ext).Path
-& web/v1/.local/php83/php.exe -n -d "extension_dir=$ext" -d extension=pdo_sqlite -d upload_max_filesize=10M -d post_max_size=11M -S 127.0.0.1:8088 -t web/v1/public web/v1/public/index.php
+& web/v1/.local/php83/php.exe -n -d "extension_dir=$ext" -d extension=pdo_sqlite -d upload_max_filesize=100000000 -d post_max_size=101048576 -d memory_limit=256M -S 127.0.0.1:8088 -t web/v1/public web/v1/public/index.php
 ```
 
 Open `http://127.0.0.1:8088/`. Choose any mode and use **Explore frozen example** for results. M5 offers 1RLW, 3RUK and O95425-2. M3 and M4 use the retained 2KS4 result. A normal preview submission validates and queues the input in a dedicated local SQLite file. It stays queued until a worker exists. The preview database, sessions, uploads, runtime and fixture copies are local and ignored by Git. The preview backend rejects non-loopback requests.
@@ -34,13 +34,22 @@ Both directions carry `schema: dreamm-web-queue/1`. Coordinator admission must i
 ## Uploads and queue status
 
 Both upload workflows accept `.pdb`, `.cif` and `.mmcif` up to the existing
-10 MB web request bound. M2 classifies the first model; M4 analyzes all supplied
+100 MB (100,000,000-byte) file limit. Apache/PHP allow 101,048,576 bytes per
+request, including multipart overhead. M2 classifies the first model; M4 analyzes all supplied
 models, including a single-model structure. The original source is retained
 without renaming its format or rewriting coordinates. CIF syntax, complete
 atom-site fields, numeric values and model identities are checked with the
 installed lossless reader inside the same isolated scientific job. PHP does not
 implement another CIF grammar. A parser rejection is a failed input validation,
-not an empty scientific prediction.
+not an empty scientific prediction. The existing 10 MB per-frame browser viewer
+limit is separate and unchanged; full scientific files remain downloadable.
+
+Active job-status pages automatically open results only after an authorized poll
+reports success and the complete published artifact inventory is available.
+Failed/cancelled jobs stop polling and remain on the status page. Completed
+status pages retain manual result links and the private recovery key. Checking
+publication readiness uses file metadata rather than repeatedly hashing archives;
+download integrity verification remains unchanged.
 
 The current standalone ensemble tools require an unambiguous fixed-width PDB
 projection: for example, author chain IDs and insertion codes must fit that

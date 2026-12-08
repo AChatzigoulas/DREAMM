@@ -14,8 +14,8 @@ request_terminate_timeout = 60s
 env[DREAMM_WEB_DATA] = /var/lib/dreamm-web
 env[DREAMM_QUEUE_SOCKET] = /run/dreamm/web-queue.sock
 ; Set DREAMM_UPLOAD_MODELS after agreeing the worker's admitted upload envelope.
-php_admin_value[upload_max_filesize] = 10M
-php_admin_value[post_max_size] = 11M
+php_admin_value[upload_max_filesize] = 100000000
+php_admin_value[post_max_size] = 101048576
 php_admin_value[memory_limit] = 128M
 php_admin_value[upload_tmp_dir] = /var/lib/dreamm-web/uploads
 php_admin_flag[display_errors] = off

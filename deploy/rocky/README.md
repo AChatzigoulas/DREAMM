@@ -73,8 +73,11 @@ scientific acceptance are recorded separately below.
 Installed versions are Python 3.14.10, Temurin Java 21.0.13+9 LTS, Julia
 1.10.13 and P2Rank 2.5.1. The original ProtDCal 470+29 implementation, vendor
 MSMS, MoleculeKit, HH-suite and scientific locks are retained. The current CLI
-has SHA-256 `acbf8cedf063ae4567b6030af3bbaf40403b9d52fec7a8b4b11a04c5bc30e23f`.
-The preceding compatibility CLI and original installation are retained privately.
+has SHA-256 `abe21415be4b3bbcfaf65e94b8b28bd04253600ce189f55175909f96fc70a6b2`.
+The preceding CLI (`acbf8cedf063ae4567b6030af3bbaf40403b9d52fec7a8b4b11a04c5bc30e23f`)
+and original installation are retained privately. The current build changes only
+`dreamm/ensemble_run.py` within the preceding scientific zipapp; all M1 code,
+classifier, dependencies and scientific pins are byte-identical.
 This resource-policy revision changes receipt transport, receipt-aware completion
 checks and remaining-stage deadline accounting; it does not change scientific
 calculations. Only the receipt helper's first-party source pin changes in
@@ -106,6 +109,82 @@ disk retains more than 8 GiB free. On `/extra`, filesystem reserved blocks prote
 There is no fixed 8 GiB job-scratch allocation or 20 GiB admission floor. Large
 retained jobs can still exhaust this 120 GiB data volume, so apply retention and
 add capacity when real job sizes require it.
+
+## M5 preparation compatibility
+
+Read-only inspection of OLD-VM confirmed MoleculeKit 1.3.4's `proteinPrepare`
+delegated to `systemPrepare`. Neither that preparation path nor its default
+PDB reader guessed a complete bond graph. The legacy non-peptidic-bond helper
+inspected existing bonds; the modern `detectNonStandardResidues` prepass was
+absent. Original M5 prepared both its reference and generated files separately,
+without transferring a reference graph between PDB files.
+
+MoleculeKit 1.17.19 adds that detector and defaults to distance-based guessing
+when explicit bonds are absent. An incomplete deposited side chain rebuilt by
+M1 can therefore trigger a new guessed crosslink when M5 prepares its already
+completed reference again. The verified 5BZZ example failed at **frame 0**:
+rebuilt TYR A46 CE1 (C) and ASN A48 HB3 (H) were 1.505745662454318 Å apart.
+The deposited/filtered TYR contained only N, CA, C, O and CB, so CE1 did not
+exist in the deposited coordinates. This is not evidence of a malformed upload
+or an ExProSE-created covalent bond. There is also a short CE1–ASN CB contact
+(2.3106165843774242 Å) in the prepared reference; sampling retains local strain
+from rebuilt atoms and does not establish experimentally plausible side chains.
+
+Only M5 ensemble preparation now sets `guess_bonds=False`. Explicit bond
+detection remains active, with PDB2PQR's existing residue templates, titration,
+disulfide detection and preparation options unchanged. Explicit bonds present
+in the filtered reference are copied by unique author chain/residue/insertion/
+atom/alternate/element identity into generated frames; missing heavy endpoints,
+conflicting bonds and unsupported explicit chemistry fail. Missing hydrogen
+endpoints in polar-only generator output are recorded. No reference bonds are
+invented from distances. M1 and M2/M3/M4 preparation defaults are unchanged.
+The former 1RLW-only exception is replaced by this versioned M5 policy, recorded
+in each `preparation-topology-*.json` receipt.
+
+A second modern helper, absent from MoleculeKit 1.3.4, geometrically renames a
+lone N-near hydrogen to `H`. In generated frame 2 it mistook terminal ARG A14
+H2 for a lone amide H. PDB2PQR subsequently mapped H1 to `H` as well, creating
+duplicate names and `KeyError: 'H'` during hydrogen removal. The M5-only adapter
+preserves terminal N-H aliases already established in the complete M1 reference
+and named by the pinned PDB2PQR terminal templates. It leaves internal-amide
+normalization active and does not change coordinates, titration or force fields.
+The helper is restored after each call, including failure; M1 is untouched.
+This behavior and every avoided rename are recorded in version 3 topology
+receipts. Unsupported explicit chemistry continues to fail.
+
+The recovered 5BZZ chain-A submission completed with all 50 original generated
+conformations plus its reference: 51 ordered 314-residue frames. The complete
+M1 checkpoint (203 eligible residues, three final calls and all Conservation
+values) and all generated-coordinate hashes were reused unchanged. P2Rank
+default produced 582 pockets; strict `<5 Å` filtering retained 13 interface
+pockets with 14 byte-identical scalar/batched association rows. ESSA completed
+for all 13 frames requiring it; clustering/ranking yielded one site near A263
+and A264, present in 13/51 frames. This occurrence is not thermodynamic occupancy
+or evidence of experimental binding. The rebuilt-sidechain strain described
+above remains an input-quality caveat, not a geometry correction claimed here.
+
+All 1,563 scientific-file checksums, 496 ZIP members and 112 published artifacts
+verified. The unchanged three M1 calls, complete frame/residue maps, generated
+coordinates, CSV/XLSX/PML and structural exports were retained. Authenticated
+Mol* checks rendered frame 50, selected the ranked site and its 22 interface
+atoms, and preserved the opaque `allow-scripts` sandbox and mobile layout.
+The scientific process group and isolated unit exited cleanly. No M1 feature
+extraction or generation was repeated during this continuation.
+
+The isolated regression prepared the actual failing reference and one frozen
+generated conformation, retained a synthetic explicit disulfide through
+`systemPrepare`, rejected an unsupported explicit crosslink, and passed four
+focused atom-identity/topology/alias tests. These are preparation checks, not a new validation
+of molecular accuracy. Generation settings and coordinates remain unchanged.
+
+An administrator may authorize a failed M5 continuation with a root-owned
+`queue/recoveries/<job>.json`, fenced to its prior attempt, run, reference and
+completed generation hashes. The coordinator preserves the complete old attempt;
+the isolated worker exports and validates the existing generation checkpoint
+before using the ordinary CLI. No client-supplied checkpoint paths are accepted.
+Shared credential-free runtime configuration is worker-readable (0644); each
+job's configuration remains private (0600). A startup-only permission failure
+was corrected before any resumed scientific stage ran; its receipt is retained.
 
 ## Encrypted system-disk swap
 
@@ -225,10 +304,44 @@ and format, performs bounded text preflight and stages an application-generated
 [`inspect_upload.py`](inspect_upload.py) invokes the existing complete source
 reader under the installed Python inside the same isolated job, checking model
 inventory before calculation. PDB model counts remain independently checked;
-mmCIF counts are authoritative only after parsing. The 10 MB web upload and
-20,000-model safety bounds are unchanged. No molecular parser runs inside PHP
+mmCIF counts are authoritative only after parsing. Uploads now allow exactly
+100,000,000 bytes for either format; the 20,000-model safety bound is unchanged.
+Apache and PHP cap total requests at 101,048,576 bytes, allowing 1 MiB multipart
+overhead. PHP's upload limit, application validation, coordinator handoff and
+worker/source-reader admission all enforce the same file limit. Temporary
+uploads remain on `/extra`; PHP still has 256 MiB per process. PDB preflight
+releases its full-size tokenizer buffer before staging. No molecular parser runs inside PHP
 or the privileged coordinator. Parser errors become explicit failed input
 validation, never successful empty predictions.
+
+Focused size checks accepted exact 100 MB PDB and mmCIF uploads through PHP
+HTTP submission into the preview queue, with no scientific execution. Native
+Rocky coordinator handoff and worker readers accepted a 100 MB single-model PDB
+and a 100 MB 20-model mmCIF (padding comments on retained inputs); both readers
+rejected one extra byte. Real Apache/PHP HTTPS requests distinguished an
+at-limit file from an oversized file without starting jobs. These are input
+admission checks, not predictions on new large structures. The existing browser
+frame limit (10 MB), model count, queue capacity, timeouts, shared worker limits
+and storage reserve were preserved.
+
+Two retained private PDB uploads labelled every atom as carbon. Separate copies
+changed only element fields (columns 77–78); atom/residue identifiers and input
+coordinates were byte-preserved. Both passed the original two-pass preparation
+with `guess_bonds=True`, and the original uploads retained their hashes. This
+confirms invalid input annotations as the cause of those preparation failures;
+no downstream prediction was rerun. No automatic element repair or scientific
+special case was added. Original failures now display concise correction
+guidance. A bounded, recognized MoleculeKit bonding diagnostic also maps to
+input-focused advice; raw stack traces and paths remain private.
+
+Active status polling redirects to the existing results URL only when the job
+has succeeded and its published manifest and complete file inventory are
+available. Missing/malformed publications never trigger navigation. Failed and
+cancelled jobs stop polling without a refresh/redirect loop. Direct completed
+status access, manual result links, session authorization and recovery keys are
+preserved. Browser checks cover a real completed publication and a simulated
+failure; lightweight polling tests cover all five modes. No scientific job was
+started to test redirection.
 
 Focused native HTTPS regressions used an uploaded single-model 1RLW mmCIF and
 the complete uploaded 20-model 2KS4 mmCIF. Both completed without qualification

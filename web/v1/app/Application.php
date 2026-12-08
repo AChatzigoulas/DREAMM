@@ -41,6 +41,12 @@ function cleanStatus(array $job): array
     $state = $job['state'];
     $created = is_int($job['created_at'] ?? null) ? $job['created_at'] : null;
     $end = in_array($state, ['queued', 'running'], true) ? time() : ($job['finished_at'] ?? null);
+    $failure = $state === 'failed' && is_string($job['failure'] ?? null) ? substr($job['failure'], 0, 300) : null;
+    if ($failure !== null && (strpbrk($failure, "\r\n") !== false
+        || str_contains($failure, 'Traceback')
+        || preg_match('~(?:^|[\s\x22\x27(])/(?:[^\s]+)|[A-Za-z]:[\\\\/]~', $failure))) {
+        $failure = 'The calculation could not complete. Please contact the server administrator with the job ID; diagnostic details are retained privately.';
+    }
     return ['id' => $job['id'], 'mode' => $job['mode'], 'state' => $state,
         'structure_id' => is_string($job['structure_id'] ?? null) ? $job['structure_id'] : null,
         'elapsed_seconds' => is_int($end) && $created !== null ? max(0, $end - $created) : null,
@@ -53,14 +59,14 @@ function cleanStatus(array $job): array
         'queue_position' => $state === 'queued' && is_int($job['queue_position'] ?? null) && $job['queue_position'] > 0
             ? $job['queue_position'] : null,
         'warnings' => array_slice(array_values(array_filter((array) ($job['warnings'] ?? []), 'is_string')), 0, 8),
-        'failure' => $state === 'failed' && is_string($job['failure'] ?? null) ? substr($job['failure'], 0, 300) : null];
+        'failure' => $failure];
 }
 
 function deliver(ResultFiles $files, string $id, bool $view): void
 {
     [$item, $stream] = $files->open($id);
     $type = strtolower(pathinfo($item['name'], PATHINFO_EXTENSION));
-    if ($view && ($type !== 'pdb' || ($item['role'] ?? '') !== 'structure' || $item['bytes'] > UPLOAD_LIMIT)) {
+    if ($view && ($type !== 'pdb' || ($item['role'] ?? '') !== 'structure' || $item['bytes'] > VIEWER_STRUCTURE_LIMIT)) {
         fclose($stream);
         throw new HttpError(404, 'Structure preview unavailable.');
     }
@@ -96,13 +102,28 @@ function form(string $mode, bool $preview, array $post = [], ?string $error = nu
         'error' => $error, 'nonce' => jobId($nonce) ? $nonce : bin2hex(random_bytes(16)), 'title' => 'Predict membrane interactions'], $code);
 }
 
+function publishedFiles(array $job, string $root, bool $preview, string $id): ResultFiles
+{
+    if ($preview && in_array($job['sample'] ?? null, ['reference', 'ensemble', 'generated', 'generated-3ruk', 'generated-af'], true)) {
+        $directory = $root . '/fixtures/' . $job['sample'];
+    } elseif (!$preview && jobId($job['publication'] ?? null)) {
+        $published = privateDirectory($root . '/published');
+        $jobRoot = $published . DIRECTORY_SEPARATOR . $id;
+        if (privateDirectory($jobRoot) !== $jobRoot) throw new HttpError(404, 'Published results are unavailable.');
+        $directory = $jobRoot . DIRECTORY_SEPARATOR . $job['publication'];
+    } else {
+        throw new HttpError(404, 'Published results are unavailable.');
+    }
+    return new ResultFiles(privateDirectory($directory));
+}
+
 function dispatch(JobQueue $queue, string $root, bool $preview, int $maxModels): void
 {
     $path = explode('?', $_SERVER['REQUEST_URI'] ?? '/', 2)[0];
     $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
     $legacy = ['/upload.php', '/upload2.php', '/upload3.php', '/upload4.php', '/upload5.php'];
     if ($method === 'POST' && in_array($path, ['/submit', '/example', ...$legacy], true)) {
-        if ((int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > UPLOAD_LIMIT + 65536) {
+        if ((int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > UPLOAD_REQUEST_LIMIT) {
             throw new HttpError(413, 'The request exceeds the upload limit.');
         }
         [$post, $files] = in_array($path, $legacy, true) ? legacyPost($path, $_POST, $_FILES) : [$_POST, $_FILES];
@@ -205,6 +226,13 @@ function dispatch(JobQueue $queue, string $root, bool $preview, int $maxModels):
     }
     $status = cleanStatus($job);
     $section = $match[2] ?? '';
+    if ($section === 'status' || $section === '') {
+        $status['results_ready'] = false;
+        if ($status['state'] === 'succeeded') {
+            try { $status['results_ready'] = publishedFiles($job, $root, $preview, $id)->ready(); }
+            catch (RuntimeException | JsonException | TypeError) { /* Missing or malformed publication: never redirect. */ }
+        }
+    }
     if ($section === 'status') {
         header('Content-Type: application/json; charset=utf-8');
         echo json_encode($status, JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR);
@@ -217,19 +245,7 @@ function dispatch(JobQueue $queue, string $root, bool $preview, int $maxModels):
     if ($status['state'] !== 'succeeded') {
         throw new HttpError(404, 'Published results are unavailable.');
     }
-    if ($preview && in_array($job['sample'] ?? null, ['reference', 'ensemble', 'generated', 'generated-3ruk', 'generated-af'], true)) {
-        $directory = $root . '/fixtures/' . $job['sample'];
-    } elseif (!$preview && jobId($job['publication'] ?? null)) {
-        $published = privateDirectory($root . '/published');
-        $jobRoot = $published . DIRECTORY_SEPARATOR . $id;
-        if (privateDirectory($jobRoot) !== $jobRoot) {
-            throw new HttpError(404, 'Published results are unavailable.');
-        }
-        $directory = $jobRoot . DIRECTORY_SEPARATOR . $job['publication'];
-    } else {
-        throw new HttpError(404, 'Published results are unavailable.');
-    }
-    $files = new ResultFiles(privateDirectory($directory));
+    $files = publishedFiles($job, $root, $preview, $id);
     if ($section === 'results') {
         $molecularViewer = ($files->items()['viewer-map']['role'] ?? null) === 'viewer-map';
         if ($molecularViewer) {

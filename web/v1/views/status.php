@@ -24,7 +24,7 @@ $stage = $job['stage'] ?? match ($job['state']) {
   <ul class="warnings" data-warnings><?php foreach ($job['warnings'] as $warning): ?><li><?= escape($warning) ?></li><?php endforeach; ?></ul>
   <p data-failure class="muted" role="status"><?= escape($job['failure'] ?? '') ?></p>
   <p class="actions">
-    <a class="primary" data-results href="<?= escape($base . '/results') ?>" <?= $job['state'] === 'succeeded' ? '' : 'hidden' ?>>View results</a>
+    <a class="primary" data-results href="<?= escape($base . '/results') ?>" <?= ($job['results_ready'] ?? false) ? '' : 'hidden' ?>>View results</a>
     <a class="secondary" href="<?= escape($base) ?>">Refresh status</a>
   </p>
   <details class="key"><summary>Save your private recovery key</summary>

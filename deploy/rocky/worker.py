@@ -31,6 +31,9 @@ def main(job):
     source=directory/request['source']
     if source.name not in ('source.cif','source.pdb') or source.is_symlink():
         raise ValueError('Invalid source')
+    spec=request['spec']
+    if spec['mode'] in ('M2','M4') and not 0<source.stat().st_size<=100000000:
+        raise ValueError('Uploaded source exceeds the 100 MB limit')
     raw=source.read_bytes()
     if hashlib.sha256(raw).hexdigest()!=request['sha256']:
         raise ValueError('Source integrity failed')
@@ -43,7 +46,8 @@ def main(job):
     path=directory/'config.json'
     with path.open('x') as out:json.dump(config,out)
     os.chmod(path,0o600)
-    spec=request['spec']
+    if spec['mode'] in ('M2','M4') and not 0<len(raw)<=100000000:
+        raise ValueError('Uploaded source exceeds the 100 MB limit')
     command=[str(PREFIX/'runtime/tree/science/bin/python3.14'),'-I','-S','-B',config['application'],
              'run','--mode',spec['mode'],'-i',str(source),'--config',str(path),
              '--output',str(directory/'output'),'--processes','15','--timeout','86400']
@@ -64,6 +68,24 @@ def main(job):
     (directory/'tmp').mkdir(mode=0o700,exist_ok=True)
     deadline=time.monotonic()+86400
     def remaining():return max(1,int(deadline-time.monotonic()))
+    if request.get('resume_ensemble'):
+        # Root-authorized continuation only. The CLI revalidates every saved
+        # reference/generation file before scientific use; no labels or frames
+        # are synthesized, and the previous attempt remains intact.
+        plan=request['resume_ensemble']
+        if spec['mode']!='M5' or plan.get('kind')!='ensemble' or not re.fullmatch(r'[0-9a-f]{32}',plan['prior_job_attempt']):
+            raise ValueError('Invalid ensemble recovery authorization')
+        history=directory/'recovery-history'/plan['prior_job_attempt']/'output'
+        generation=directory/'generation-checkpoint'
+        with (directory/'generation-export.log').open('xb') as log:
+            subprocess.run([str(PREFIX/'runtime/tree/science/bin/python3.14'),'-I','-S','-B',config['application'],
+                            'export-generation','--attempt',str(history/'attempt'),'--output',str(generation)],
+                           stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT,env=env,check=True,timeout=remaining())
+        if hashlib.sha256((generation/'generation-checkpoint.json').read_bytes()).hexdigest()!=plan['generation_result_sha256']:
+            raise ValueError('Exported generation differs from the authorized checkpoint')
+        command+=['--reference-checkpoint',str(history/'reference'),'--reference-sha256',plan['reference_sha256'],
+                  '--generation-checkpoint',str(generation),
+                  '--generation-checkpoint-sha256',hashlib.sha256((generation/'checkpoint.json').read_bytes()).hexdigest()]
     if spec['mode'] in ('M2','M4'):
         with (directory/'upload-validation.log').open('xb') as log:
             subprocess.run([str(PREFIX/'runtime/tree/science/bin/python3.14'),'-I','-S','-B',

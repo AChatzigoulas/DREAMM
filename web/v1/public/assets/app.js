@@ -1,5 +1,11 @@
 'use strict';
 
+for (const input of document.querySelectorAll('[data-upload-limit]')) {
+  input.addEventListener('change', () => input.setCustomValidity(
+    input.files?.[0]?.size > Number(input.dataset.uploadLimit)
+      ? 'Choose a structure file no larger than 100 MB (100,000,000 bytes).' : ''));
+}
+
 const jobCard = document.querySelector('[data-status]');
 if (jobCard?.dataset.status) {
   const display = (field, value) => {
@@ -26,8 +32,14 @@ if (jobCard?.dataset.status) {
       display('failure', data.failure ?? '');
       const warnings = data.warnings.map(text => Object.assign(document.createElement('li'), { textContent: text }));
       jobCard.querySelector('[data-warnings]').replaceChildren(...warnings);
-      jobCard.querySelector('[data-results]').hidden = data.state !== 'succeeded';
-      finished = ['succeeded', 'failed', 'cancelled'].includes(data.state);
+      const results = jobCard.querySelector('[data-results]');
+      const ready = data.state === 'succeeded' && data.results_ready === true;
+      results.hidden = !ready;
+      finished = ready || ['failed', 'cancelled'].includes(data.state);
+      if (ready) {
+        window.location.replace(results.href);
+        return;
+      }
       interval = 5000;
     } catch {
       display('failure', 'Status is temporarily unavailable. This page will check again.');

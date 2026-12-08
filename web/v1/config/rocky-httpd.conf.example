@@ -6,7 +6,7 @@ DocumentRoot "/srv/dreamm/releases/v1/public"
     Require all granted
     DirectoryIndex index.php
     AcceptPathInfo Off
-    LimitRequestBody 10065536
+    LimitRequestBody 101048576
     FallbackResource /index.php
     <FilesMatch "^(?!index\.php$).*\.php$">
         Require all denied

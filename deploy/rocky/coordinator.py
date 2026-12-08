@@ -29,6 +29,7 @@ SOCKET = Path('/run/dreamm/coordinator.sock')
 BASELINE = '8199ac3b9379b380150335ccfe6b0da30b8696c7'
 MIN_FREE = 5*1024**3  # Protected by ext4 reserved blocks as well as root-copy checks.
 MAX_JOBS = 2
+UPLOAD_LIMIT = 100000000
 START_MEMORY = 512*1024**2
 START_STORAGE = 256*1024**2
 TOTAL_SECONDS = 86400
@@ -317,16 +318,28 @@ def prepare(row, attempt):
             if not stat.S_ISREG(info.st_mode) or info.st_uid!=0 or info.st_mode&0o077 or info.st_size>4096:
                 raise ValueError('Unsafe recovery authorization')
             plan=json.load(stream)
-        if set(plan)!={'prior_job_attempt','checkpoint_sha256','prior_run_sha256'} or not ID.fullmatch(plan['prior_job_attempt']) or any(not TOKEN.fullmatch(plan[k]) for k in ('checkpoint_sha256','prior_run_sha256')):
+        inference_fields={'prior_job_attempt','checkpoint_sha256','prior_run_sha256'}
+        ensemble_fields={'kind','prior_job_attempt','reference_sha256','generation_result_sha256','prior_run_sha256'}
+        ensemble_plan=set(plan)==ensemble_fields and plan.get('kind')=='ensemble'
+        hashes=('reference_sha256','generation_result_sha256','prior_run_sha256') if ensemble_plan else ('checkpoint_sha256','prior_run_sha256')
+        if (not ensemble_plan and set(plan)!=inference_fields) or not ID.fullmatch(plan['prior_job_attempt']) or any(not TOKEN.fullmatch(plan[k]) for k in hashes):
             raise ValueError('Invalid recovery authorization')
         old=json.loads((directory/'job.json').read_bytes())
-        if old['spec']!=spec or old['attempt']!=plan['prior_job_attempt'] or spec['mode'] not in ('M1','M2'):
+        if old['spec']!=spec or old['attempt']!=plan['prior_job_attempt'] or spec['mode'] not in (('M5',) if ensemble_plan else ('M1','M2')):
             raise ValueError('Recovery input/attempt differs')
-        if checksum(directory/'output/attempt/run.json')!=plan['prior_run_sha256'] or checksum(directory/'output/attempt/failed-artifacts/scientific/extraction/checkpoint.json')!=plan['checkpoint_sha256']:
+        if checksum(directory/'output/attempt/run.json')!=plan['prior_run_sha256']:
+            raise ValueError('Recovery checkpoint identity differs')
+        if ensemble_plan:
+            if checksum(directory/'output/reference/checkpoint.json')!=plan['reference_sha256'] or checksum(directory/'output/attempt/failed-artifacts/generation/generation-checkpoint.json')!=plan['generation_result_sha256']:
+                raise ValueError('Ensemble recovery checkpoint identity differs')
+        elif checksum(directory/'output/attempt/failed-artifacts/scientific/extraction/checkpoint.json')!=plan['checkpoint_sha256']:
             raise ValueError('Recovery checkpoint identity differs')
         history=directory/'recovery-history'/plan['prior_job_attempt'];history.mkdir(parents=True,mode=0o700)
         for name in ('job.json','config.json','stdout.log','stderr.log','upload-validation.log','upload-inspection.json','monitor.jsonl','reference-export.log','publication.log'):
             if (directory/name).exists():os.rename(directory/name,history/name)
+        if ensemble_plan:
+            for name in ('output','generation-checkpoint','generation-export.log'):
+                if (directory/name).exists():os.rename(directory/name,history/name)
         name=old['source'];raw=(directory/name).read_bytes()
         if hashlib.sha256(raw).hexdigest()!=old['sha256']:raise ValueError('Recovery source changed')
     else:directory.mkdir(mode=0o700)
@@ -337,9 +350,9 @@ def prepare(row, attempt):
         fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW)
         with os.fdopen(fd,'rb') as upload:
             info=os.fstat(upload.fileno())
-            if not stat.S_ISREG(info.st_mode) or info.st_nlink!=1 or not 0<info.st_size<=10000000:
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink!=1 or not 0<info.st_size<=UPLOAD_LIMIT:
                 raise ValueError('Upload admission failed')
-            raw=upload.read(10000001)
+            raw=upload.read(UPLOAD_LIMIT+1)
             after=os.fstat(upload.fileno())
             if len(raw)!=info.st_size or (info.st_ino,info.st_size,info.st_mtime_ns)!=(after.st_ino,after.st_size,after.st_mtime_ns):
                 raise ValueError('Upload changed during handoff')
@@ -364,7 +377,7 @@ def prepare(row, attempt):
     os.chmod(source,0o400)
     payload={'schema':'dreamm-staging-job/1','id':row['id'],'attempt':attempt,'spec':spec,
              'source':name,'sha256':hashlib.sha256(raw).hexdigest()}
-    if plan:payload['resume_inference']=plan
+    if plan:payload['resume_ensemble' if plan.get('kind')=='ensemble' else 'resume_inference']=plan
     approved=qualification_jobs().get(row['id'],{})
     if approved.get('reference'):
         if spec['mode'] not in ('M3','M4','M5'):raise ValueError('Unexpected qualification reference')
@@ -478,8 +491,27 @@ def upload_failure(directory):
         data=stream.read(4097)
     if len(data)>4096:return None
     result=json.loads(data)
-    if isinstance(result,dict) and result.get('ok') is False and isinstance(result.get('detail'),str):
-        return 'Uploaded structure rejected: '+''.join(c for c in result['detail'] if c.isprintable())[:200]
+    if isinstance(result,dict) and result.get('ok') is False:
+        if result.get('code') in ('SOURCE_INVALID','FRAME_SET_INVALID','IDENTITY_AMBIGUOUS','IDENTITY_UNREPRESENTABLE'):
+            return 'The uploaded structure could not be read. Check the PDB/mmCIF atom records and complete model boundaries, then upload a corrected file.'
+        return 'Structure validation could not complete. Please retry or contact the server administrator with the job ID.'
+    return None
+
+
+def preparation_failure(directory):
+    """Recognize a specific input-bonding diagnostic; never publish raw logs."""
+    for attempt in ('attempt','reference-attempt'):
+        path=directory/'output'/attempt/'failed-artifacts/scientific/preparation.stderr'
+        try:
+            if not path.resolve(strict=True).is_relative_to(directory.resolve()):continue
+            fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW)
+        except FileNotFoundError:continue
+        with os.fdopen(fd,'rb') as stream:
+            info=os.fstat(stream.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink!=1 or info.st_size>1024**2:continue
+            raw=stream.read(1024**2+1)
+        if b'RuntimeError: Found an unrecognized bond between ' in raw:
+            return 'Structure preparation could not resolve the input bonding. Check element annotations, connectivity and geometry, then upload a corrected structure.'
     return None
 
 
@@ -500,7 +532,7 @@ def execute(row,attempt):
             status=systemctl('show',unit,'-p','ActiveState','-p','Result','-p','ExecMainStatus').stdout
             if 'ActiveState=failed' in status:
                 if 'Result=oom-kill' in status:raise RuntimeError('Scientific job exceeded available shared RAM/swap; its process tree was stopped')
-                raise RuntimeError(upload_failure(directory) or 'Scientific worker failed; private stage logs and checkpoints retained')
+                raise RuntimeError(upload_failure(directory) or preparation_failure(directory) or 'Scientific worker failed; private stage logs and checkpoints retained')
             if 'ActiveState=inactive' in status:
                 if 'ExecMainStatus=0' not in status or 'Result=success' not in status:
                     raise RuntimeError('Worker exited unsuccessfully')

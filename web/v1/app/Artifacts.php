@@ -35,7 +35,7 @@ final class ResultFiles
         return $this->manifest['artifacts'];
     }
 
-    public function open(string $id): array
+    private function locate(string $id): array
     {
         $item = $this->items()[$id] ?? null;
         $name = $item['name'] ?? null;
@@ -52,6 +52,25 @@ final class ResultFiles
             || $before['size'] !== $item['bytes']) {
             throw new HttpError(404, 'That export is unavailable.');
         }
+        return [$item, $path, $before];
+    }
+
+    public function ready(): bool
+    {
+        // Publication bytes were verified by the broker. Polling checks the
+        // complete file inventory without repeatedly hashing large archives.
+        if (!$this->items()) return false;
+        try {
+            foreach ($this->items() as $id => $item) $this->locate((string) $id);
+            return true;
+        } catch (HttpError | TypeError) {
+            return false;
+        }
+    }
+
+    public function open(string $id): array
+    {
+        [$item, $path, $before] = $this->locate($id);
         $stream = @fopen($path, 'rb');
         if ($stream === false) {
             throw new HttpError(404, 'That export is unavailable.');

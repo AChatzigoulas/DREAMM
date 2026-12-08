@@ -94,6 +94,77 @@ def bind_reference(raw,original):
             'reference model differs from the M1 source; refusing positional or proximity joins')
 
 
+def generated_bonds(reference, molecule):
+    """Carry explicit reference connectivity by author identity, never distance.
+
+    PDB/ExProSE serialization can omit CONECT. Only bonds actually present in
+    the filtered reference are carried forward; standard residue templates and
+    PDB2PQR's existing disulfide handling remain responsible for their chemistry.
+    Polar-only generated files may omit hydrogen endpoints, but not heavy ones.
+    """
+    import numpy as np
+    def keys(mol):
+        rows=[(str(c),int(r),str(i),str(n),str(a),str(e))
+              for c,r,i,n,a,e in zip(mol.chain,mol.resid,mol.insertion,mol.name,mol.altloc,mol.element)]
+        require(len(set(rows))==len(rows),'ENSEMBLE_MAPPING_UNPROVEN','ambiguous topology atom identity')
+        return rows
+    original=keys(reference);target={k:i for i,k in enumerate(keys(molecule))}
+    require(len(reference.bonds)==len(reference.bondtype) and len(molecule.bonds)==len(molecule.bondtype),
+            'ENSEMBLE_MAPPING_UNPROVEN','explicit bond types are incomplete')
+    bonds={tuple(sorted(map(int,p))):str(t) for p,t in zip(molecule.bonds,molecule.bondtype)}
+    omitted=0
+    for pair,kind in zip(reference.bonds,reference.bondtype):
+        left,right=(original[int(i)] for i in pair)
+        if left not in target or right not in target:
+            require(all(k in target or k[-1]=='H' for k in (left,right)),
+                    'ENSEMBLE_MAPPING_UNPROVEN','explicit reference bond lost a heavy atom')
+            omitted+=1;continue
+        key=tuple(sorted((target[left],target[right])))
+        require(key not in bonds or bonds[key]==str(kind),
+                'ENSEMBLE_MAPPING_UNPROVEN','frame bond conflicts with explicit reference topology')
+        bonds[key]=str(kind)
+    ordered=sorted(bonds)
+    molecule.bonds=np.asarray(ordered,dtype=np.uint32).reshape((-1,2))
+    molecule.bondtype=np.asarray([bonds[p] for p in ordered],dtype=object)
+    return {'explicit_reference_bonds':len(reference.bonds),'frame_explicit_bonds':len(bonds),
+            'omitted_hydrogen_bonds':omitted,'method':'author_identity_no_distance_inference'}
+
+
+def generated_prepare(molecule, settings, reference, evidence):
+    """Keep verified terminal N-H aliases through a new geometric name heuristic.
+
+    The modern helper can misidentify an NH3+ hydrogen as a lone amide H in
+    sampled geometry. PDB2PQR then aliases H1 to the same H name and crashes.
+    Preserve only reference terminal-template aliases; leave genuine amide
+    normalization, coordinates and all PDB2PQR calculations untouched.
+    """
+    import moleculekit.tools.preparation as preparation
+    import pdb2pqr
+    from .polar import terminal_bonds
+    terminal=terminal_bonds(Path(pdb2pqr.__file__).parent/'dat/PATCHES.xml')
+    groups={}
+    for c,r,i,n,e in zip(reference.chain,reference.resid,reference.insertion,reference.name,reference.element):
+        if e=='H' and terminal.get(str(n))=={('N','N')}:
+            groups.setdefault((str(c),int(r),str(i)),set()).add(str(n))
+    protected={key:names for key,names in groups.items() if len(names)>=2}
+    original=preparation._fix_backbone_amide_h_names
+    changes=[]
+    def preserve(mol):
+        names=mol.name.copy();original(mol)
+        for index,(c,r,i,old,new) in enumerate(zip(mol.chain,mol.resid,mol.insertion,names,mol.name)):
+            key=(str(c),int(r),str(i))
+            if old!=new and str(old) in protected.get(key,()):
+                require(new=='H','ENSEMBLE_MAPPING_UNPROVEN','unexpected terminal hydrogen normalization')
+                mol.name[index]=old
+                changes.append({'chain':key[0],'resnum':key[1],'insertion':key[2],
+                                'preserved_name':str(old),'avoided_name':str(new)})
+    preparation._fix_backbone_amide_h_names=preserve
+    try:return preparation.systemPrepare(molecule,**settings)
+    finally:
+        preparation._fix_backbone_amide_h_names=original
+        evidence['reference_terminal_hydrogen_aliases_preserved']=changes
+
+
 def prepare_frames(raw_frames,ref,spans,work,*,generated=False):
     from moleculekit.molecule import Molecule
     from moleculekit.tools.preparation import systemPrepare
@@ -116,19 +187,27 @@ def prepare_frames(raw_frames,ref,spans,work,*,generated=False):
                 'ENSEMBLE_MAPPING_UNPROVEN','prepared C-alpha identity differs before alignment')
         return result
     for directory in ('source-frames','prepared','aligned','bound/frames'):(work/directory).mkdir(parents=True)
+    topology_reference=None
     for i,raw in enumerate(raw_frames):
         name=f'frame-{i:02d}.pdb';source=(work/'source-frames')/name;source.write_bytes(raw)
         require(ca_identity(raw)==expected,'ENSEMBLE_MAPPING_UNPROVEN','source frame residue coverage differs')
         with measured('prepare.frame-'+str(i),spans):
             molecule=filter_reference(source)
             settings=dict(SETTINGS)
-            if generated and digest(raw_frames[0])=='77725c01c422b75e9efa7f932836ae8447166488ec4ea27b92caa886a5383b1f':
-                # Fixture-scoped canonical topology: new conformations cannot
-                # create THR-HG1/ASP covalent links from a close H contact.
-                require('C' not in expected.values(),'ENSEMBLE_INPUT_INVALID','1RLW chemistry correspondence differs')
+            if generated:
+                # MoleculeKit 1.3.4 proteinPrepare did not run the modern
+                # distance-guessed nonstandard crosslink detector. Preserve
+                # explicit bonds and its normal PDB2PQR chemistry instead.
+                if topology_reference is None:topology_reference=molecule.copy()
+                topology=generated_bonds(topology_reference,molecule)
                 settings['guess_bonds']=False
             (work/f'preparation-settings-{i:02d}.json').write_bytes(canonical(settings))
-            molecule,detected,details=systemPrepare(molecule,**settings)
+            if generated:
+                molecule,detected,details=generated_prepare(molecule,settings,topology_reference,topology)
+                (work/f'preparation-topology-{i:02d}.json').write_bytes(canonical({
+                    'schema':'dreamm-m5-preparation-topology/3',**topology,
+                    'nonstandard_detection':'explicit_bonds_only','reference_sha256':digest(raw_frames[0])}))
+            else:molecule,detected,details=systemPrepare(molecule,**settings)
             (work/f'preparation-specs-{i:02d}.json').write_bytes(canonical(detected))
             details.to_csv(work/f'preparation-details-{i:02d}.csv',index=False)
             ca_indices=alignment_indices(molecule)

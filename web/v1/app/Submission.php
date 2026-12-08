@@ -11,7 +11,9 @@ const MODES = [
     'M5' => ['Generate an ensemble', 'Interface-site analysis', 'Generate conformations from a reference structure and assess recurring interface sites.', '1RLW'],
 ];
 
-const UPLOAD_LIMIT = 10000000;
+const UPLOAD_LIMIT = 100000000;
+const UPLOAD_REQUEST_LIMIT = UPLOAD_LIMIT + 1048576;
+const VIEWER_STRUCTURE_LIMIT = 10000000; // Existing browser-frame safety limit.
 
 function field(array $post, string $key): string
 {
@@ -27,7 +29,7 @@ function field(array $post, string $key): string
 function pdbModelCount(string $bytes, int $maxModels): int
 {
     if ($bytes === '' || strlen($bytes) > UPLOAD_LIMIT || preg_match('/[^\x09\x0A\x0D\x20-\x7E]/', $bytes)) {
-        throw new InvalidSubmission('Upload a text PDB file no larger than 10 MB.');
+        throw new InvalidSubmission('Upload a text PDB file no larger than 100 MB (100,000,000 bytes).');
     }
     $open = false;
     $explicit = false;
@@ -60,6 +62,7 @@ function pdbModelCount(string $bytes, int $maxModels): int
             ++$atoms;
         }
     }
+    strtok('', "\n"); // Release the tokenizer's full-size buffer before staging the upload.
     if ($open || (!$explicit && !$atoms)) {
         throw new InvalidSubmission('No complete PDB model found.');
     }
@@ -79,7 +82,7 @@ function uploadInventory(string $filename, string $raw, int $maxModels): array
         || preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', $raw)
         || !preg_match('/\A(?:\s|#[^\r\n]*(?:\r?\n|\z))*data_[^\s]+(?:\s|\z)/i', $raw)
         || !preg_match('/(?:^|\n)[ \t]*_atom_site\./i', $raw)) {
-        throw new InvalidSubmission('Upload a text mmCIF coordinate file no larger than 10 MB.');
+        throw new InvalidSubmission('Upload a text mmCIF coordinate file no larger than 100 MB (100,000,000 bytes).');
     }
     // This is a bounded format preflight, not a second CIF parser. The existing
     // scientific reader validates the complete atom-site table and model count
@@ -103,7 +106,7 @@ function submission(string $mode, array $post, array $files, int $maxModels): ar
         $file = $files['structure'] ?? [];
         if (($file['error'] ?? null) !== UPLOAD_ERR_OK || !is_string($file['tmp_name'] ?? null)
             || !is_uploaded_file($file['tmp_name']) || ($file['size'] ?? 0) > UPLOAD_LIMIT) {
-            throw new InvalidSubmission('Choose a PDB or mmCIF file no larger than 10 MB.');
+            throw new InvalidSubmission('Choose a PDB or mmCIF file no larger than 100 MB (100,000,000 bytes).');
         }
         $raw = file_get_contents($file['tmp_name'], false, null, 0, UPLOAD_LIMIT + 1);
         if ($raw === false) {

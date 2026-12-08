@@ -112,11 +112,67 @@ class Contract(unittest.TestCase):
 
     def test_public_validation_failure_is_bounded_and_never_follows_a_link(self):
         root=Path(self.tmp.name);path=root/'upload-inspection.json'
-        path.write_text(json.dumps({'ok':False,'detail':'SOURCE_INVALID: missing atom-site fields'}))
-        self.assertIn('missing atom-site fields',c.upload_failure(root))
+        path.write_text(json.dumps({'ok':False,'code':'SOURCE_INVALID','detail':'missing atom-site fields'}))
+        self.assertIn('Check the PDB/mmCIF',c.upload_failure(root))
+        path.write_text(json.dumps({'ok':False,'detail':'/private/path/secret\nTraceback: internal error'}))
+        self.assertNotIn('/private',c.upload_failure(root))
+        self.assertIn('administrator',c.upload_failure(root))
         path.write_bytes(b'x'*4097);self.assertIsNone(c.upload_failure(root))
         path.unlink();path.symlink_to(root/'queue.sqlite')
         with self.assertRaises(OSError):c.upload_failure(root)
+
+    def test_preparation_diagnostic_exposes_only_actionable_input_guidance(self):
+        root=Path(self.tmp.name)
+        path=root/'output/attempt/failed-artifacts/scientific/preparation.stderr'
+        path.parent.mkdir(parents=True)
+        path.write_text('/private/path\nRuntimeError: Found an unrecognized bond between SER HN and LYS\n')
+        message=c.preparation_failure(root)
+        self.assertIn('element annotations',message)
+        self.assertNotIn('/private',message)
+        path.write_text('Some unrelated runtime failure')
+        self.assertIsNone(c.preparation_failure(root))
+
+    def test_ensemble_recovery_is_fenced_and_preserves_the_previous_attempt(self):
+        root=Path(self.tmp.name);jobs=root/'jobs';jobs.mkdir();job='3'*32;old_attempt='4'*32
+        directory=jobs/job;directory.mkdir();spec={'mode':'M5','structure_id':'5BZZ','auth_chains':['A'],'n_additional':50}
+        source=b'data_5BZZ\n';(directory/'source.cif').write_bytes(source)
+        (directory/'job.json').write_text(json.dumps({'spec':spec,'attempt':old_attempt,'source':'source.cif','sha256':hashlib.sha256(source).hexdigest()}))
+        (directory/'generation-checkpoint').mkdir()
+        (directory/'generation-checkpoint/checkpoint.json').write_bytes(b'prior exported checkpoint')
+        values={
+            'output/attempt/run.json':b'{"original":"run"}',
+            'output/reference/checkpoint.json':b'{"original":"reference"}',
+            'output/attempt/failed-artifacts/generation/generation-checkpoint.json':b'{"complete":true}'}
+        for name,raw in values.items():
+            p=directory/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(raw)
+        plan={'kind':'ensemble','prior_job_attempt':old_attempt,
+              'prior_run_sha256':hashlib.sha256(values['output/attempt/run.json']).hexdigest(),
+              'reference_sha256':hashlib.sha256(values['output/reference/checkpoint.json']).hexdigest(),
+              'generation_result_sha256':hashlib.sha256(values['output/attempt/failed-artifacts/generation/generation-checkpoint.json']).hexdigest()}
+        recovery=root/'recoveries';recovery.mkdir();authorization=recovery/(job+'.json')
+        authorization.write_text(json.dumps(plan));authorization.chmod(0o600)
+        def copy_receipt(source,target):Path(target).write_bytes(b'{}')
+        original_fstat=c.os.fstat
+        def root_stat(fd):
+            # Emulate only the privileged authorization file's owner.
+            info=original_fstat(fd)
+            from types import SimpleNamespace
+            return SimpleNamespace(st_mode=info.st_mode,st_uid=0,st_size=info.st_size)
+        with patch.object(c,'JOBS',jobs),patch.object(c,'qualification_jobs',return_value={}),patch.object(c.os,'fstat',side_effect=root_stat),patch.object(c.shutil,'copyfile',side_effect=copy_receipt):
+            authorization.write_text(json.dumps({**plan,'reference_sha256':'0'*64}));authorization.chmod(0o600)
+            with self.assertRaisesRegex(ValueError,'checkpoint identity'):
+                c.prepare({'id':job,'spec':json.dumps(spec)},'5'*32)
+            self.assertTrue((directory/'output').is_dir())
+            authorization.write_text(json.dumps(plan));authorization.chmod(0o600)
+            prepared=c.prepare({'id':job,'spec':json.dumps(spec)},'5'*32)
+        payload=json.loads((prepared/'job.json').read_bytes())
+        self.assertEqual(payload['resume_ensemble'],plan)
+        self.assertEqual((prepared/'source.cif').read_bytes(),source)
+        self.assertFalse((prepared/'output').exists())
+        self.assertFalse((prepared/'generation-checkpoint').exists())
+        self.assertEqual((prepared/'recovery-history'/old_attempt/'generation-checkpoint/checkpoint.json').read_bytes(),b'prior exported checkpoint')
+        for name,raw in values.items():
+            self.assertEqual((prepared/'recovery-history'/old_attempt/name).read_bytes(),raw)
 
     def test_restart_stops_previous_attempt_before_failing_it(self):
         job=self.submit({'mode':'M3','structure_id':'2KS4','auth_chains':[]})['id']

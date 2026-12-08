@@ -36,6 +36,74 @@ class SourceTests(unittest.TestCase):
         self.assertEqual(projected.atoms[0].xyz_raw, ('29.940','38.682','15.647'))
 
 
+class GeneratedTopologyTests(unittest.TestCase):
+    def setUp(self):
+        try:import numpy as np
+        except ImportError:self.skipTest('scientific NumPy environment required')
+        self.np=np
+
+    def molecule(self,names,bonds=(),elements=None,types=None):
+        from types import SimpleNamespace
+        np=self.np;n=len(names)
+        return SimpleNamespace(chain=['A']*n,resid=[1]*n,insertion=['']*n,
+            name=names,altloc=['']*n,element=elements or ['C']*n,
+            bonds=np.asarray(bonds,dtype=int).reshape((-1,2)),
+            bondtype=np.asarray(types or ['1']*len(bonds),dtype=object))
+
+    def test_explicit_bond_uses_identity_despite_reordered_frame(self):
+        from dreamm.ensemble_run import generated_bonds
+        ref=self.molecule(['SG','CB'],[(0,1)],['S','C'])
+        frame=self.molecule(['CB','SG'],elements=['C','S'])
+        receipt=generated_bonds(ref,frame)
+        self.assertEqual(frame.bonds.tolist(),[[0,1]])
+        self.assertEqual(receipt['explicit_reference_bonds'],1)
+
+    def test_polar_generation_may_omit_hydrogen_but_not_heavy_endpoint(self):
+        from dreamm.ensemble_run import generated_bonds
+        ref=self.molecule(['CB','HB'],[(0,1)],['C','H'])
+        receipt=generated_bonds(ref,self.molecule(['CB']))
+        self.assertEqual(receipt['omitted_hydrogen_bonds'],1)
+        with self.assertRaisesRegex(ValueError,'heavy atom'):
+            generated_bonds(self.molecule(['CA','CB'],[(0,1)]),self.molecule(['CA']))
+
+    def test_ambiguous_identity_or_conflicting_bond_is_rejected(self):
+        from dreamm.ensemble_run import generated_bonds
+        ref=self.molecule(['CA','CB'],[(0,1)])
+        with self.assertRaisesRegex(ValueError,'ambiguous'):
+            generated_bonds(ref,self.molecule(['CA','CA']))
+        with self.assertRaisesRegex(ValueError,'conflicts'):
+            generated_bonds(ref,self.molecule(['CA','CB'],[(0,1)],types=['2']))
+        frame=self.molecule(['CA','CB'],[(0,1)]);frame.bondtype=[]
+        with self.assertRaisesRegex(ValueError,'incomplete'):
+            generated_bonds(ref,frame)
+
+    def test_terminal_alias_guard_is_scoped_and_leaves_internal_amides_unchanged(self):
+        try:import moleculekit.tools.preparation as prep
+        except ImportError:self.skipTest('qualified MoleculeKit runtime required')
+        from unittest.mock import patch
+        from dreamm.ensemble_run import generated_prepare
+        np=self.np
+        ref=self.molecule(['N','H1','H2','H3','CA','H1'],elements=['N','H','H','H','C','H'])
+        ref.resid=[1,1,1,1,2,2]
+        ref.name=np.array(ref.name,dtype=object)
+        def candidate():
+            from copy import deepcopy
+            m=deepcopy(ref);m.coords=np.zeros((6,3,1));return m
+        def heuristic(m):m.name[2]='H';m.name[5]='H'
+        def prepare(m,**settings):prep._fix_backbone_amide_h_names(m);return m,[],None
+        with patch.object(prep,'_fix_backbone_amide_h_names',side_effect=heuristic) as helper,patch.object(prep,'systemPrepare',side_effect=prepare):
+            m=candidate();coordinates=m.coords.tobytes();evidence={}
+            generated_prepare(m,{},ref,evidence)
+            self.assertEqual(list(m.name),['N','H1','H2','H3','CA','H'])
+            self.assertEqual(m.coords.tobytes(),coordinates)
+            self.assertIs(prep._fix_backbone_amide_h_names,helper)
+            self.assertEqual(len(evidence['reference_terminal_hydrogen_aliases_preserved']),1)
+            with patch.object(prep,'systemPrepare',side_effect=RuntimeError('unrelated failure')):
+                with self.assertRaisesRegex(RuntimeError,'unrelated'):
+                    generated_prepare(candidate(),{},ref,{})
+            self.assertIs(prep._fix_backbone_amide_h_names,helper)
+
+
 @unittest.skipUnless(os.name=='posix','POSIX checkpoint boundary')
 class CheckpointTests(unittest.TestCase):
     def test_scratch_sampling_tolerates_transient_file_disappearance(self):

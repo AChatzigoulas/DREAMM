@@ -37,15 +37,16 @@ class Client:
             data = b""
             for name, value in post.items():
                 data += f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode()
-            for name, content in files.items():
-                data += (f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"; filename="fixture.pdb"'
+            for name, value in files.items():
+                filename, content = value if isinstance(value, tuple) else ('fixture.pdb', value)
+                data += (f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"; filename="{filename}"'
                          '\r\nContent-Type: application/octet-stream\r\n\r\n').encode() + content + b"\r\n"
             data += f"--{boundary}--\r\n".encode()
             headers["Content-Type"] = "multipart/form-data; boundary=" + boundary
         elif post is not None:
             data = urlencode(post).encode()
         try:
-            reply = self.http.open(Request(self.base + path, data=data, headers=headers), timeout=5)
+            reply = self.http.open(Request(self.base + path, data=data, headers=headers), timeout=120 if files else 5)
         except HTTPError as error:
             reply = error
         with reply:
@@ -71,7 +72,7 @@ def preview(php, root, port=0):
     settings = ["-n"]
     if os.name == "nt":
         settings += ["-d", f"extension_dir={Path(php).parent / 'ext'}", "-d", "extension=pdo_sqlite"]
-    settings += ["-d", "upload_max_filesize=10M", "-d", "post_max_size=11M", "-d", f"upload_tmp_dir={root / 'uploads'}"]
+    settings += ["-d", "upload_max_filesize=100000000", "-d", "post_max_size=101048576", "-d", "memory_limit=256M", "-d", f"upload_tmp_dir={root / 'uploads'}"]
     env = {**os.environ, "DREAMM_PREVIEW": "1", "DREAMM_WEB_DATA": str(root)}
     with (root / "server.log").open("wb") as log:
         child = subprocess.Popen([str(php), *settings, "-S", f"127.0.0.1:{port}", "-t", str(WEB / "public"),
@@ -138,6 +139,7 @@ class HttpTests(unittest.TestCase):
             with self.subTest(mode=mode):
                 path = self.submitted("/example", self.client.form(mode, "/example"))
                 self.assertEqual(self.job(path)["state"], "succeeded")
+                self.assertTrue(self.job(path)["results_ready"])
                 code, headers, raw = self.client.call(path + "/results")
                 self.assertEqual(code, 200, raw[:500])
                 self.assertIn(b"Membrane", raw)
@@ -211,7 +213,44 @@ class HttpTests(unittest.TestCase):
             with closing(sqlite3.connect(self.root / "preview.sqlite")) as db, db:
                 db.execute("UPDATE preview SET state=? WHERE id=?", (state, path.split("/")[-1]))
             self.assertEqual(self.job(path)["state"], state)
+            self.assertFalse(self.job(path)["results_ready"])
             self.assertEqual(self.client.call(path + "/results")[0], 404)
+
+    def test_missing_publication_never_authorizes_a_completion_redirect(self):
+        path = self.submitted('/example', self.client.form(action='/example'))
+        target = self.root/'fixtures/reference/manifest.json'
+        original = target.read_bytes()
+        try:
+            target.unlink()
+            self.assertFalse(self.job(path)['results_ready'])
+            target.write_bytes(b'{not-json')
+            self.assertFalse(self.job(path)['results_ready'])
+        finally:
+            target.write_bytes(original)
+        member = self.root/'fixtures/reference/membrane.csv'
+        backup = member.with_suffix('.save')
+        member.rename(backup)
+        try:self.assertFalse(self.job(path)['results_ready'])
+        finally:backup.replace(member)
+        self.assertTrue(self.job(path)['results_ready'])
+
+    def test_exact_100_mb_uploads_queue_without_scientific_execution(self):
+        fixtures = [('M2','pdb',(self.root/'fixtures/reference/1RLW-prepared.pdb').read_bytes()),
+                    ('M4','cif',b'data_boundary\nloop_\n_atom_site.id\n1\n')]
+        for mode,extension,prefix in fixtures:
+            marker = b'REMARK ' if extension=='pdb' else b'# '
+            size=100000000-len(prefix);count,tail=divmod(size,80)
+            if tail and tail<len(marker)+1:count-=1;tail+=80
+            data=prefix+(marker+b' '*(79-len(marker))+b'\n')*count
+            if tail:data+=marker+b' '*(tail-len(marker)-1)+b'\n'
+            self.assertEqual(len(data),100000000)
+            fields=self.client.form(mode)
+            path=self.submitted('/submit',fields,{'structure':('boundary.'+extension,data)})
+            self.assertEqual(self.job(path)['state'],'queued')
+            self.assertFalse(self.job(path)['results_ready'])
+            self.assertEqual(self.client.call('/submit',self.client.form(mode),
+                {'structure':('boundary.'+extension,data+b' ')})[0],422)
+            del data
 
     def test_long_running_job_has_elapsed_but_no_invented_position_or_eta(self):
         path = self.submitted("/submit", self.client.form() | {"structure_id": "1RLW"})
