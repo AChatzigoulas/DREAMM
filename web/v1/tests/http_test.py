@@ -55,7 +55,9 @@ class Client:
     def form(self, mode="M1", action="/submit"):
         code, _, page = self.call("/?mode=" + mode)
         assert code == 200, (code, page[:120])
-        section = page.split(f'action="{action}"'.encode(), 1)[1].split(b"</form>", 1)[0]
+        sections = re.findall(rb'<form\b[^>]*>.*?</form>', page, re.S)
+        section = next(part for part in sections if f'action="{action}"'.encode() in part
+                       and f'data-mode="{mode}"'.encode() in part)
         fields = {name.decode(): value.decode() for name, value in
                   re.findall(rb'type="hidden" name="([a-z]+)" value="([a-zA-Z0-9]+)"', section)}
         return fields

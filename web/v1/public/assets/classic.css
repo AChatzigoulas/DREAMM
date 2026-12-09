@@ -1,0 +1,52 @@
+/* DREAMM Classic presentation, adapted from Scrolling Nav.
+   Copyright 2013-2020 Start Bootstrap. MIT license:
+   https://github.com/StartBootstrap/startbootstrap-scrolling-nav/blob/master/LICENSE
+   Shared application components, accessibility and viewer stay intact. */
+.presentation-classic {
+  --ink: #20252a; --muted: #4e5963; --paper: #fff; --teal: #0866b9;
+  --navy: #343a40; --line: #d7dce0;
+  color: var(--ink); background: white; font-family: Arial, Helvetica, sans-serif;
+}
+.presentation-classic h1, .presentation-classic h2, .presentation-classic h3 { letter-spacing: normal; }
+.presentation-classic .shell { width: min(1120px, calc(100% - 48px)); }
+.classic-header { background: lightgreen; text-align: center; padding: 2rem 0 1.4rem; border-bottom: 1px solid #6cc76c; }
+.classic-title { font-size: clamp(3rem, 8vw, 5rem); font-weight: 700; line-height: 1.12; }
+.classic-title a { color: #141a16; text-decoration: none; text-shadow: 1px 1px 4px #0003; }
+.classic-subtitle { max-width: 46ch; margin: .65rem auto 1rem; font-size: clamp(1.15rem, 2.6vw, 1.7rem); line-height: 1.35; }
+.classic-header nav { justify-content: center; }
+.classic-header nav a { color: #12351b; }
+.presentation-classic .primary { background: #0866b9; border-radius: 5px; }
+.presentation-classic .primary:hover { background: #064e8c; }
+.presentation-classic .secondary { border-radius: 5px; border-color: #0866b9; }
+.presentation-classic .secondary:hover { background: #edf5fd; }
+.presentation-classic :focus-visible { outline-color: #084b8a; }
+.classic-intro { max-width: 920px; text-align: center; margin: 2rem auto 1.7rem; }
+.classic-intro h1 { font-size: 1.7rem; margin-bottom: .8rem; }
+.classic-resources { justify-content: center; }
+.classic-submission { max-width: 870px; margin: 2rem auto; text-align: center; }
+.classic-submission > h2 { font-size: 1.5rem; margin-bottom: 1rem; }
+.classic-checkbox { display: flex; justify-content: center; align-items: flex-start; gap: .7rem; font-size: 1rem; }
+.classic-checkbox input[type=checkbox] { width: 21px; min-height: 21px; height: 21px; margin: .15rem 0; flex-shrink: 0; accent-color: #0866b9; }
+.classic-workflow { margin-top: 1.7rem; padding: 1.5rem; border: 1px solid var(--line); border-radius: 5px; text-align: left; }
+.classic-workflow h3 { text-align: center; font-size: 1.3rem; margin-bottom: .5rem; }
+.classic-workflow > .muted { text-align: center; }
+.classic-workflow form { max-width: 650px; margin: 1rem auto 0; }
+.classic-or { margin-top: 1.7rem; font-weight: bold; color: var(--muted); }
+.presentation-classic .mode-number, .presentation-classic .pill { background: #e8f0fa; color: #164c80; }
+.presentation-classic .card { border-radius: 5px; box-shadow: none; }
+.presentation-classic .page-head { text-align: center; }
+.presentation-classic .status-card { margin-inline: auto; }
+.presentation-classic .result-grid { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); }
+.presentation-classic .science-note { border-left-color: #0866b9; }
+.classic-footer { margin-top: 2rem; padding: 2rem 0; background: #343a40; color: #fff; text-align: center; font-size: .88rem; }
+.classic-footer a { color: #b6dcff; }
+.classic-footer p + p { margin-top: .9rem; }
+.classic-footer .citations { max-width: 1000px; margin-inline: auto; }
+@media (max-width: 760px) {
+  .presentation-classic .shell { width: calc(100% - 28px); }
+  .classic-header { padding-top: 1.4rem; }
+  .classic-workflow { padding: 1rem; }
+  .presentation-classic .result-grid { grid-template-columns: minmax(0, 1fr); }
+  .classic-resources .primary { flex: 1 1 150px; }
+  .classic-footer { padding-inline: .5rem; }
+}

@@ -152,6 +152,9 @@ def install_cookie(browser, client, base):
 
 def run(browser, base, root, output, fallback=False):
     client = Client(base)
+    # This retained suite exercises the original Modern layout selectors.
+    # Both presentations share its viewer and backend; see test_presentations.py.
+    assert client.call('/?ui=modern')[0] == 200
 
     def example(mode, name=""):
         data = client.form(mode, "/example")
@@ -187,7 +190,7 @@ def run(browser, base, root, output, fallback=False):
     for label, width, height in (("desktop", 1440, 1080), ("mobile", 430, 1100)):
         browser.call("WebDriver:SetWindowRect", {"width": width, "height": height, "x": 0, "y": 0})
         for mode in range(1, 6):
-            browser.visit(f"{base}/?mode=M{mode}" + ("#workflow" if mode > 1 else ""))
+            browser.visit(f"{base}/?ui=modern&mode=M{mode}" + ("#workflow" if mode > 1 else ""))
             browser.wait(f"return document.querySelector('input[name=mode]')?.value === 'M{mode}'")
             assert browser.js("return document.documentElement.scrollWidth <= window.innerWidth + 1")
             browser.screenshot(output / f"{label}-m{mode}.png", full=mode == 1)

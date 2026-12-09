@@ -6,11 +6,41 @@ final class HttpError extends RuntimeException
     public function __construct(public readonly int $status, string $message) { parent::__construct($message); }
 }
 
+function modernPresentationAllowed(): bool
+{
+    return getenv('DREAMM_PREVIEW') === '1'
+        || (is_string($_SERVER['REMOTE_USER'] ?? null) && $_SERVER['REMOTE_USER'] !== '');
+}
+
+function presentation(): string
+{
+    return ($_SESSION['presentation'] ?? null) === 'modern' && modernPresentationAllowed() ? 'modern' : 'classic';
+}
+
+function selectPresentation(): void
+{
+    if (isset($_GET['ui'])) {
+        if (!is_string($_GET['ui']) || !in_array($_GET['ui'], ['classic', 'modern'], true)) {
+            throw new HttpError(400, 'Choose the Classic or Modern presentation.');
+        }
+        if ($_GET['ui'] === 'modern' && !modernPresentationAllowed()) {
+            throw new HttpError(403, 'The Modern presentation requires private development access.');
+        }
+        $_SESSION['presentation'] = $_GET['ui'];
+    }
+}
+
+function submissionForm(string $mode, bool $preview, array $post, string $nonce, bool $classic): void
+{
+    require __DIR__ . '/../views/submission-form.php';
+}
+
 function render(string $view, array $data = [], int $code = 200): void
 {
     http_response_code($code);
     header('Content-Type: text/html; charset=utf-8');
     extract($data, EXTR_SKIP);
+    $classic = presentation() === 'classic';
     require __DIR__ . '/../views/layout.php';
 }
 

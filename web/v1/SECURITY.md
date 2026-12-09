@@ -1,5 +1,12 @@
 # DREAMM frontend renderer security
 
+- Presentation selection is an allowlist (`classic`, `modern`), never a template
+  path. It changes no submission, publication or authorization data. Modern also
+  requires local preview or Apache-authenticated `REMOTE_USER`; client-supplied
+  `HTTP_REMOTE_USER` does not qualify. A remembered Modern preference falls back
+  to Classic when private access is absent. The navigation hides that private
+  option in the same situation. Staging continues to require Apache Basic
+  authentication for both presentations and all job/artifact endpoints.
 - Application and result documents prohibit dynamic evaluation. Only the results page with a verified viewer map may embed the same-origin renderer route. The iframe and its response CSP both use `sandbox allow-scripts` without `allow-same-origin`. The renderer route opens no PHP session.
 - The Mol* bundle requires dynamic evaluation. The opaque frame allows evaluation and limits script loading to the two exact SHA-384 sources. Browser SRI verifies both scripts. The renderer uses nonce-scoped CSS, and its CSP permits only local Blob reads for model data. Anonymous CORS applies solely to the pinned bundle and renderer script in ungated deployments. With Apache Basic authentication, these two immutable scripts use credentialed CORS for opaque origin `null`; all application/job routes remain without CORS grants. The frame receives no credential through JavaScript or messaging and cannot read session cookies. Do not add the renderer's policy to the parent document or extend its asset-only CORS policy to protected data.
 - The authenticated parent retrieves the frame from its own result scope and verifies its full SHA-256 before posting bytes. The renderer receives no URL, cookie, path, capability or server credentials. It accepts only a browser-delivered message from its actual parent and the exact serving origin, with one transferred reply port. The renderer rejects unknown fields, invalid or replayed request identities, overlapping requests, data over 10,000,000 bytes, absent atom IDs and overlapping color sets. It rehashes the bytes, pins successful frame IDs to their digests and verifies the complete loaded atom set plus all rendered highlight serials.

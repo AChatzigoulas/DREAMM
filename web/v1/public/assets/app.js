@@ -1,5 +1,13 @@
 'use strict';
 
+const ensembleToggle = document.querySelector('[data-ensemble-toggle]');
+if (ensembleToggle) {
+  ensembleToggle.addEventListener('change', () => {
+    document.querySelector('[data-classic-reference]').hidden = ensembleToggle.checked;
+    document.querySelector('[data-classic-ensemble]').hidden = !ensembleToggle.checked;
+  });
+}
+
 for (const input of document.querySelectorAll('[data-upload-limit]')) {
   input.addEventListener('change', () => input.setCustomValidity(
     input.files?.[0]?.size > Number(input.dataset.uploadLimit)

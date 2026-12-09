@@ -2,6 +2,31 @@
 
 The public tree contains one front controller, local frontend assets and a pinned Mol* renderer. Private code separates validation, session capabilities, queue transport, publication reading and views. See the [compatibility inventory](COMPATIBILITY.md) and [frontend security notes](SECURITY.md).
 
+## Classic and Modern presentations
+
+Classic is the default presentation. Its green header, blue buttons, dark footer
+and checkbox-based submission arrangement follow the original DREAMM interface.
+Unchecked shows reference prediction (M1/M2); checked shows ensemble pocket
+analysis (M3/M4/M5). Both presentations use the same submission form partial,
+validation, queue, status/result templates, downloads and sandboxed Mol* viewer.
+No legacy execution PHP, JSmol, jQuery or Bootstrap runtime is restored.
+
+On the password-protected staging server, open
+[`https://83.212.81.125/?ui=classic`](https://83.212.81.125/?ui=classic) or
+[`https://83.212.81.125/?ui=modern`](https://83.212.81.125/?ui=modern).
+The navigation switch changes only the presentation, including on an existing
+job/results page. The choice persists in the same PHP session; job capabilities
+and recovery keys remain unchanged. Other tabs in that session share the choice.
+Modern is available only in local preview or when Apache supplies an
+authenticated `REMOTE_USER`; an ordinary client header cannot enable it.
+Without that private access, Classic is used and explicit Modern requests fail
+with 403. Both views currently remain behind staging authentication.
+
+Run `php -n web/v1/tests/presentation_policy_test.php` for the private-access
+guard. `tests/test_presentations.py` extends the existing isolated HTTP tests for
+both views, including mmCIF handoff, unique form identities and view switching.
+The retained Firefox suite explicitly selects Modern for its layout selectors.
+
 ## Local preview on Windows
 
 From the repository root, use a local PHP CLI with PDO SQLite. The [official PHP 8.3.36 Windows build](https://www.php.net/downloads.php?os=windows&version=8.3) used for validation was checked against the published SHA-256 `1a097d52b7a68622cdc723073b61cc70caf79c941218ff65b2d8441dbc6b10d4` and unpacked under the ignored local staging tree.

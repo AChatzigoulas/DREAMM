@@ -4,7 +4,7 @@ declare(strict_types=1);
 // PHP's development server serves only these explicitly public local assets.
 $path = explode('?', $_SERVER['REQUEST_URI'] ?? '', 2)[0];
 if (PHP_SAPI === 'cli-server') {
-    if (in_array($path, ['/assets/style.css', '/assets/app.js', '/assets/trace.svg', '/assets/viewer.js'], true)) {
+    if (in_array($path, ['/assets/style.css', '/assets/classic.css', '/assets/app.js', '/assets/trace.svg', '/assets/viewer.js'], true)) {
         return false;
     }
     if (in_array($path, ['/assets/viewer-frame.js', '/assets/molstar-5.13.0/molstar.js'], true)) {
@@ -41,6 +41,7 @@ try {
         throw new RuntimeException('Deployment must configure an upload model limit.');
     }
     openSession($preview, $root);
+    selectPresentation();
     $queue = $preview ? new PreviewQueue($root) : new CoordinatorQueue((string) getenv('DREAMM_QUEUE_SOCKET'));
     dispatch($queue, $root, $preview, $maxModels);
 } catch (HttpError $error) {

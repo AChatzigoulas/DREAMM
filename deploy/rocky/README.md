@@ -189,6 +189,48 @@ Shared credential-free runtime configuration is worker-readable (0644); each
 job's configuration remains private (0600). A startup-only permission failure
 was corrected before any resumed scientific stage ran; its receipt is retained.
 
+## Temporary Classic presentation
+
+The 9 December presentation-only update makes Classic the default, with
+`https://83.212.81.125/?ui=classic` and
+`https://83.212.81.125/?ui=modern` as explicit entry points. Both remain behind
+the existing Apache staging password gate. No DNS or public cutover change is
+made. Modern additionally requires Apache-authenticated `REMOTE_USER` (or the
+loopback-only local preview); removing the staging gate does not grant anonymous
+Modern access through a query parameter or a remembered session preference.
+
+Classic reuses the original green-header/blue-button/dark-footer presentation
+and groups the five workflows with a pocket-analysis checkbox. It retains
+PDB/mmCIF uploads, the 100,000,000-byte limit, chain selection and 1–50 additional
+M5 conformations. A single shared form partial supplies both presentations.
+Status/result templates, session capabilities, recovery, idempotency, coordinator,
+worker policy, publication and download mechanisms are shared without a second
+backend. The same sandboxed Mol* component provides frame/site navigation.
+The original executable PHP, timestamp queue, public result paths, JSmol and old
+JavaScript libraries are not deployed. The M3 form wording now describes the
+already supported deposited-model scope rather than implying NMR-only admission.
+
+Focused PHP 8.3 HTTP checks cover both views: all five modes, PDB/mmCIF handoff,
+chains, generation bounds, CSRF, idempotency, recovery, cross-session denial,
+publication integrity, queue/failure states and a synthetic empty-display case.
+Actual protected HTTPS checks reuse completed M1–M5 and GGGS publications;
+download hashes and portable PML contents remain valid. Chrome desktop/mobile
+inspection verifies forms, checkbox operation, Mol* structures, first/last frame
+navigation, site highlights and switching presentations on authorized jobs.
+Isolated frontend browser states verify queued/running/failed display and active
+completion redirection, without inserting test jobs into the live scientific
+queue. No scientific calculation or qualification benchmark is repeated.
+
+Native Chrome checks pass. An attempted local Firefox headless harness did not
+produce reliable layout measurements; this task makes no new Firefox pass claim.
+Existing optional Mol* WASM/XR restrictions and their working renderer fallback
+are retained without broadening CSP. Presentation rollback copies and acceptance
+receipts are stored privately under
+`/var/lib/dreamm-deployment/classic-presentation-20261209/`. Only PHP-FPM needs
+a graceful reload for template/opcache refresh; scientific services are not
+restarted. Scientific artifact hashes, resource policy, encrypted swap,
+retention, TLS renewal and SELinux remain unchanged.
+
 ## Portable PyMOL downloads
 
 On 9 December the original GGGS PML failure was reproduced in PyMOL: a relative

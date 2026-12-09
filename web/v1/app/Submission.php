@@ -6,7 +6,7 @@ final class InvalidSubmission extends RuntimeException {}
 const MODES = [
     'M1' => ['Structure by ID', 'Reference prediction', 'Identify membrane-binding residues in a reference structure.', '1RLW'],
     'M2' => ['Upload a structure', 'Reference prediction', 'Identify membrane-binding residues from a PDB or mmCIF structure you provide.', ''],
-    'M3' => ['NMR ensemble by ID', 'Interface-site analysis', 'Find pockets near predicted membrane-binding residues across deposited NMR models.', '2KS4'],
+    'M3' => ['Ensemble by ID', 'Interface-site analysis', 'Find pockets near predicted membrane-binding residues across deposited models, including NMR ensembles.', '2KS4'],
     'M4' => ['Upload an ensemble', 'Interface-site analysis', 'Compare membrane-interface pockets across the models in an uploaded PDB or mmCIF structure.', ''],
     'M5' => ['Generate an ensemble', 'Interface-site analysis', 'Generate conformations from a reference structure and assess recurring interface sites.', '1RLW'],
 ];
