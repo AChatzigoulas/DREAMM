@@ -9,7 +9,7 @@ import sys
 from dreamm_m1 import native_m1 as native
 from dreamm_m1.capture import _json, _parents, _read
 from dreamm_m1.execution_profiles import ExecutionProfile
-from dreamm_m1.identity import AA, Locator, canonical, descriptor_adapter, digest, require
+from dreamm_m1.identity import AA, Locator, canonical, descriptor_adapter, digest, require, resolve_author_locator
 from dreamm_m1.local_budget import source_bytes, trusted_local
 from dreamm_m1.measurement import StageRecorder, measured
 from dreamm_m1.mmcif_evidence import compare_mmcif_to_pdb
@@ -78,7 +78,7 @@ def preparation_outputs(source, extraction, expected_residues=126, *, general=Fa
                 'PREPARATION_MAPPING_UNPROVEN','prepared PDB reference correspondence changed')
         (extraction/'preparation-map.json').write_bytes(canonical(report))
         rows=_json(_read(extraction/'pre-ca.json'))
-        ca={Locator(r['chain'],r['resnum'],r['insertion']):r['xyz'] for r in rows}
+        ca={resolve_author_locator(bindings,r['chain'],r['resnum'],r['insertion']):r['xyz'] for r in rows}
         require(len(rows)==len(ca) and ca.keys()==bindings.keys(),'PREPARATION_MAPPING_UNPROVEN','PDB CA coverage changed')
         charges=charge_correspondence(_pdb(before),read_pqr(_read(extraction/'charges.pqr'),legacy_zero_hydrogen_radius=True),bindings)
         require(not charges['missing_input_atom_uids'],'CHARGE_MAPPING_UNPROVEN','charge pass lost PDB input atoms')
@@ -94,7 +94,7 @@ def preparation_outputs(source, extraction, expected_residues=126, *, general=Fa
             'PREPARATION_MAPPING_UNPROVEN', 'prepared reference residue correspondence changed')
     (extraction/'preparation-map.json').write_bytes(canonical(report))
     rows = _json(_read(extraction/'pre-ca.json'))
-    ca = {Locator(r['chain'], r['resnum'], r['insertion']): r['xyz'] for r in rows}
+    ca = {resolve_author_locator(bindings,r['chain'],r['resnum'],r['insertion']):r['xyz'] for r in rows}
     require(len(rows) == len(ca) and ca.keys() == bindings.keys(),
             'PREPARATION_MAPPING_UNPROVEN', 'original CA coverage changed')
     charges = charge_correspondence(_pdb(before), read_pqr(_read(extraction/'charges.pqr'),

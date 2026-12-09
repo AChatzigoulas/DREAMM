@@ -15,7 +15,7 @@ import re
 from types import MappingProxyType
 
 from .capture import _parents, _read, _json
-from .identity import AA, O95425_SHA256, Locator, SourceResidue, M1Error, canonical, digest, require
+from .identity import AA, O95425_SHA256, Locator, SourceResidue, M1Error, canonical, digest, require, resolve_author_locator
 from .mmcif_input import CIF_1RLW_SHA256, CifSource, CifAtom, CifValue
 from .mmcif_evidence import _cif_key, compare_mmcif_to_pdb
 from .pdb_input import read_pdb_source
@@ -181,6 +181,10 @@ def normalize_post_names(raw):
     return "".join(output).encode("ascii"), changes
 
 
+class PqrRows(list):
+    """PQR atoms with one shared, source-bound native transformation ledger."""
+
+
 def read_pqr(raw, *, legacy_zero_hydrogen_radius=False, fixture_sha256=None, serialization=None):
     from .local_budget import artifact_bytes, trusted_local
     require(isinstance(raw, bytes) and 0 < len(raw) <= artifact_bytes(), "PREPARATION_OUTPUT_INVALID", "PQR byte bound")
@@ -193,6 +197,17 @@ def read_pqr(raw, *, legacy_zero_hydrogen_radius=False, fixture_sha256=None, ser
     raw_sha256 = digest(raw)
     block = 0
     attached = {}
+    transformations = None
+    if isinstance(serialization,dict):
+        require(set(serialization)=={'schema','input_sha256','atoms','removed_input_hydrogens'}
+                and serialization['schema']=='dreamm-pqr-serializer/2'
+                and isinstance(serialization['input_sha256'],str)
+                and re.fullmatch(r'[a-f0-9]{64}',serialization['input_sha256'])
+                and isinstance(serialization['removed_input_hydrogens'],list)
+                and len(serialization['removed_input_hydrogens'])<=row_limit,
+                'CHARGE_MAPPING_UNPROVEN','invalid PQR transformation ledger')
+        transformations=serialization
+        serialization=serialization['atoms']
     if serialization is not None:
         require(trusted_local() and isinstance(serialization,list) and len(serialization)<=row_limit,
                 "CHARGE_MAPPING_UNPROVEN", "unexpected PQR serializer metadata")
@@ -225,7 +240,16 @@ def read_pqr(raw, *, legacy_zero_hydrogen_radius=False, fixture_sha256=None, ser
             require(saved is not None and chain is None and len(saved["chain"])==1
                     and (name, sequence[1], sequence[2])==(saved["name"],saved["resnum"],saved["insertion"]),
                     "CHARGE_MAPPING_UNPROVEN", "PQR serialized atom identity differs")
-            key = record, saved["chain"], sequence[1], sequence[2], resname, name
+            if "segment" in saved:
+                require(isinstance(saved["segment"], str) and len(saved["segment"]) <= 4
+                        and saved["segment"] == saved["segment"].strip()
+                        and all(32 <= ord(c) < 127 for c in saved["segment"]),
+                        "CHARGE_MAPPING_UNPROVEN", "invalid serializer segment identity")
+            if "input_atom_uid" in saved:
+                require(saved["input_atom_uid"] is None or
+                        isinstance(saved["input_atom_uid"],str) and re.fullmatch(r"a_[a-f0-9]{64}",saved["input_atom_uid"]),
+                        "CHARGE_MAPPING_UNPROVEN", "invalid serializer input atom identity")
+            key = record, saved["chain"], saved.get("segment"), sequence[1], sequence[2], resname, name
         require(key not in seen, "IDENTITY_AMBIGUOUS", "duplicate PQR atom identity")
         seen.add(key)
         serials.add(serial)
@@ -237,9 +261,17 @@ def read_pqr(raw, *, legacy_zero_hydrogen_radius=False, fixture_sha256=None, ser
             rows[-1]["chain_block"] = block
         if saved is not None:
             rows[-1]["serializer_chain"] = saved["chain"]
+            if "segment" in saved:
+                rows[-1]["serializer_segment"] = saved["segment"]
+            if "input_atom_uid" in saved:
+                rows[-1]["serializer_input_atom_uid"] = saved["input_atom_uid"]
     require(serialization is None or serials==attached.keys(),
             "CHARGE_MAPPING_UNPROVEN", "PQR serializer atom coverage differs")
     require(rows, "PREPARATION_OUTPUT_INVALID", "empty PQR is not scientific empty")
+    if transformations is not None:
+        rows=PqrRows(rows)
+        rows.input_sha256=transformations['input_sha256']
+        rows.removed_input_hydrogens=transformations['removed_input_hydrogens']
     return rows
 
 
@@ -271,13 +303,23 @@ def charge_correspondence(before, rows, bindings):
         require(len(resolved) == len(chains) and set(resolved.values()) == chains,
                 "CHARGE_MAPPING_UNPROVEN", "PQR chain block coverage differs")
     index = {(a.locator, a.residue.source_resname, a.atom_name_raw.strip()): a for a in before.atoms}
+    by_uid = {a.uid:a for a in before.atoms}
     require(len(index) == len(before.atoms), "IDENTITY_AMBIGUOUS", "preparation atom key collision")
     result, used, projected = [], set(), set()
+    before_locators = {atom.locator for atom in before.atoms}
+    residue_locators = {}
     for row in rows:
+        require(row["chain_raw"] is None or "serializer_chain" not in row
+                or row["chain_raw"] == row["serializer_chain"],
+                "CHARGE_MAPPING_UNPROVEN", "conflicting PQR and serializer chains")
         chain = row["chain_raw"] or row.get("serializer_chain")
         if chain is None:
             chain = resolved[row["chain_block"]] if resolved else next(iter(chains))
-        locator = Locator(chain, row["resnum_raw"], row["insertion_raw"] or " ", "")
+        claim = chain, row["resnum_raw"], row["insertion_raw"] or " ", row.get("serializer_segment")
+        if claim not in residue_locators:
+            residue_locators[claim] = resolve_author_locator(before_locators, *claim[:3],
+                segment=claim[3], code="CHARGE_MAPPING_UNPROVEN")
+        locator = residue_locators[claim]
         require(locator in bindings, "CHARGE_MAPPING_UNPROVEN", "PQR residue has no explicit pre-prepare binding")
         source_residue = bindings[locator]
         resname = POST_NAMES.get(row["resname"], row["resname"])
@@ -285,8 +327,16 @@ def charge_correspondence(before, rows, bindings):
         identity = locator, resname, row["atom_name"]
         require(identity not in projected, "CHARGE_MAPPING_UNPROVEN", "PQR identifiers collide after declared name/chain projection")
         projected.add(identity)
-        atom = index.get((locator, resname, row["atom_name"]))
+        if "serializer_input_atom_uid" in row:
+            uid = row["serializer_input_atom_uid"]
+            atom = by_uid.get(uid) if uid is not None else None
+            require(uid is None or atom is not None and atom.locator == locator
+                    and atom.residue.source_resname == resname,
+                    "CHARGE_MAPPING_UNPROVEN", "serialized atom has no matching input residue binding")
+        else:
+            atom = index.get((locator, resname, row["atom_name"]))
         if atom is not None:
+            require(atom.uid not in used,"CHARGE_MAPPING_UNPROVEN","input atom mapped more than once")
             used.add(atom.uid)
         result.append({**row, "source_residue_uid": source_residue.uid,
             "preparation_atom_uid": atom.uid if atom else None,
@@ -296,8 +346,25 @@ def charge_correspondence(before, rows, bindings):
                 else "declared_single_input_chain_projection_unchanged_author_residue_identifier"),
             "name_projection": {"PQR": row["resname"], "input": resname},
             "added_atom_ancestry_proven": False})
-    return {"rows": result, "missing_input_atom_uids": sorted({a.uid for a in before.atoms} - used),
-            "mapping_method": "unique_identifiers_not_coordinates_or_row_counts"}
+    removed=getattr(rows,'removed_input_hydrogens',[])
+    removed_ids=set()
+    if isinstance(rows,PqrRows):
+        require(rows.input_sha256==before.sha256,'CHARGE_MAPPING_UNPROVEN','serializer input hash differs')
+        for change in removed:
+            atom=by_uid.get(change.get('input_atom_uid'))
+            require(atom is not None and atom.uid not in removed_ids and atom.uid not in used
+                    and change.get('operation')=='pdb2pqr-propka-remove_hydrogens'
+                    and change.get('locator')==vars(atom.locator)
+                    and change.get('input_atom_name')==atom.atom_name_raw.strip()
+                    and re.fullmatch(r'[0-9]*H[A-Za-z0-9]*',atom.atom_name_raw.strip())
+                    and change.get('declared_element')==atom.element_raw.strip(),
+                    'CHARGE_MAPPING_UNPROVEN','unproven input hydrogen transformation')
+            removed_ids.add(atom.uid)
+    mapping={"rows": result, "missing_input_atom_uids": sorted(set(by_uid) - used - removed_ids),
+             "mapping_method": "unique_identifiers_not_coordinates_or_row_counts"}
+    if removed:
+        mapping['removed_input_hydrogens']=removed
+    return mapping
 
 
 @dataclass(frozen=True)

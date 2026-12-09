@@ -73,13 +73,13 @@ scientific acceptance are recorded separately below.
 Installed versions are Python 3.14.10, Temurin Java 21.0.13+9 LTS, Julia
 1.10.13 and P2Rank 2.5.1. The original ProtDCal 470+29 implementation, vendor
 MSMS, MoleculeKit, HH-suite and scientific locks are retained. The current CLI
-has SHA-256 `1fe3b05e355bedb24a2885a67bfd20f7df26f09545e671a3b088740a1993a376`.
-The preceding CLI (`abe21415be4b3bbcfaf65e94b8b28bd04253600ce189f55175909f96fc70a6b2`),
+has SHA-256 `9a8da10a5b180761adea2506b73b62b342f4331552a231fea0196f1860786dd4`.
+The preceding shared-preparation CLI (`1fe3b05e355bedb24a2885a67bfd20f7df26f09545e671a3b088740a1993a376`),
 earlier compatibility artifacts and original installation are retained privately.
-The current build changes only `dreamm/modern_preparation.py` and
-`dreamm/ensemble_run.py` within the preceding scientific zipapp: the common
-bond-guessing option and detector receipt serialization. Classifier, features,
-scaling, postprocessing, dependencies and scientific-asset pins are unchanged.
+The current build corrects full-locator charge mapping and records native
+PDB2PQR atom transformations as described below. The shared `guess_bonds=False`
+policy remains unchanged. Classifier, features, scaling, postprocessing,
+dependencies and scientific-asset pins are unchanged.
 This resource-policy revision changes receipt transport, receipt-aware completion
 checks and remaining-stage deadline accounting; it does not change scientific
 calculations. Only the receipt helper's first-party source pin changes in
@@ -188,6 +188,52 @@ before using the ordinary CLI. No client-supplied checkpoint paths are accepted.
 Shared credential-free runtime configuration is worker-readable (0644); each
 job's configuration remains private (0600). A startup-only permission failure
 was corrected before any resumed scientific stage ran; its receipt is retained.
+
+## Full-locator charge correspondence
+
+The 9 December charge-mapping correction preserves the full pre-preparation
+locator: chain, author residue number, insertion code and segment. PQR does not
+serialize segments. All compatible source locators are considered, including
+empty and non-empty segments at the same author position. Resolution requires
+one unique locator or explicit native serializer evidence; missing, conflicting
+and ambiguous bindings fail. The two segmentless reference C-alpha lookups use
+the same resolver. Reviewed fixture-specific writer projections are unchanged.
+
+General reference preparation captures the original PDB2PQR parser atom
+identities and its final serializer identities without changing returned data
+or options. The version-2 serializer receipt is bound to the exact input hash.
+It also observes the existing PROPKA-path `remove_hydrogens()` operation:
+removed input hydrogens are listed explicitly, and rebuilt hydrogens retain
+their proven source residue without being assigned a fictitious original atom
+UID. Every input atom must be retained or have a validated native hydrogen
+removal record. Missing heavy atoms, duplicate ancestry, unexplained losses and
+cross-residue claims still fail. This is transformation accounting, not an
+element-repair policy or a change to hydrogen preparation.
+
+Retained original and element-corrected AAY/GGGS preparations map all 43/45
+residues and all 804/802 PQR atoms. Fresh serializer capture reproduces their
+PQR bytes exactly, including all charges, radii and coordinates. The original
+malformed element fields remain unchanged and chemically invalid; successful
+identity mapping does not certify their chemistry. Accepted 1RLW, 8YOQ and
+3RUK charge rows replay identically. Real inference on all four frozen feature
+controls still matches 2,168 raw labels and 88 final calls/terminal flags.
+
+Both element-corrected files then completed fresh M2 submissions through the
+password-protected HTTPS application: AAY job
+`2629a166d4742fb936bb35768b8f6de6` classified 42 eligible residues and retained
+30 calls; GGGS job `70235a4d47b90c1a20a0cd2af4ee606e` classified 40 and retained
+19. Both ran fresh 15-thread HHblits and feature extraction, original-model
+inference, postprocessing and fenced publication. All five downloadable
+artifacts per job matched their publication hashes, both 89-member scientific
+ZIPs passed CRC verification, results and structure/viewer-map routes loaded,
+and cross-session downloads were denied. The 27 focused Linux mapping,
+compatibility and charge-entry tests passed. These new-input results are
+computational predictions, not historical-parity or experimental-validation
+claims. The malformed original jobs were preserved without downstream reruns.
+The native acceptance artifact has SHA-256
+`54bd413038fe703ffbec4a9d3ebbcdd839312c0ae427f113ea07444422a0a3cf`.
+The final reproducible artifact differs only by LF normalization of
+`core-sources.json`; every Python module and scientific data byte is identical.
 
 ## Shared preparation policy
 

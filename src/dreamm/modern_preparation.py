@@ -126,7 +126,7 @@ def prepare_reference(input_path, *, expected_sha256, charge_python, work, chain
     (work/'pre-ca.json').write_bytes(canonical(ca))
     start = time.monotonic()
     argv = [str(charge_python), '-I', '-B', '-m', 'pdb2pqr', *PDB2PQR_OPTIONS, str(before), str(work/'charges.pqr')]
-    if general and len(set(molecule.chain))>1:
+    if general:
         argv = [str(charge_python),'-I','-S','-B','-c',
                 "import sys;sys.path.insert(0,sys.argv.pop(1));from dreamm.charge_stage import main;main()",
                 str(Path(__file__).parents[1]),str(before),str(work/'charges.pqr'),str(work/'charge-serializer.json')]

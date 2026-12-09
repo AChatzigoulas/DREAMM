@@ -63,6 +63,21 @@ class Locator:
         return residue_label(self.resnum, self.insertion)
 
 
+def resolve_author_locator(locators, chain, resnum, insertion=" ", *, segment=None,
+                           code="PREPARATION_MAPPING_UNPROVEN"):
+    """Resolve all compatible full locators; absent segment is not an empty one.
+
+    Tools such as PQR omit segment identifiers. Only a unique author identity
+    or an explicitly recorded segment can supply that missing field.
+    """
+    matches = [loc for loc in locators if (loc.chain, loc.resnum, loc.insertion)
+               == (chain, str(resnum), insertion or " ")
+               and (segment is None or loc.segment == segment)]
+    require(len(matches) == 1, code,
+            "missing full residue locator" if not matches else "ambiguous full residue locator")
+    return matches[0]
+
+
 def residue_label(resnum, insertion=" "):
     """Preserve numeric labels for standard PDB rows and explicit suffixes otherwise."""
     require(not insertion.strip() or re.fullmatch(r"[A-Za-z]", insertion),
