@@ -23,7 +23,7 @@
     <h3 id="workflow-list-title">1. Select workflow</h3>
     <div class="workflow-list">
     <?php foreach (MODES as $key => $item): ?>
-      <a href="/?mode=<?= escape($key) ?>#workflow" <?= $key === $mode ? 'aria-current="true"' : '' ?>>
+      <a href="<?= escape(appUrl('/?mode=' . $key . '#workflow')) ?>" <?= $key === $mode ? 'aria-current="true"' : '' ?>>
         <span class="mode-number"><?= escape($key) ?></span>
         <span><strong><?= escape($item[0]) ?></strong><small><?= escape($item[1]) ?></small></span>
       </a>

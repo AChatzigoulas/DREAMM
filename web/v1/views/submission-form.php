@@ -1,5 +1,5 @@
 <?php $prefix = $classic ? strtolower($mode) . '-' : ''; ?>
-<form action="/submit" method="post" enctype="multipart/form-data" data-mode="<?= escape($mode) ?>">
+<form action="<?= escape(appUrl('/submit')) ?>" method="post" enctype="multipart/form-data" data-mode="<?= escape($mode) ?>">
   <input type="hidden" name="mode" value="<?= escape($mode) ?>">
   <input type="hidden" name="csrf" value="<?= escape(csrf()) ?>">
   <input type="hidden" name="nonce" value="<?= escape($nonce) ?>">
@@ -27,7 +27,7 @@
   <button class="primary" type="submit">Submit prediction <span aria-hidden="true">→</span></button>
 </form>
 <?php if ($preview): ?>
-  <form class="example-form" action="/example" method="post" data-mode="<?= escape($mode) ?>">
+  <form class="example-form" action="<?= escape(appUrl('/example')) ?>" method="post" data-mode="<?= escape($mode) ?>">
     <input type="hidden" name="csrf" value="<?= escape(csrf()) ?>">
     <input type="hidden" name="nonce" value="<?= escape(bin2hex(random_bytes(16))) ?>">
     <input type="hidden" name="mode" value="<?= escape($mode) ?>">

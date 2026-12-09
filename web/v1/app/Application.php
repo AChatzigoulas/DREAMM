@@ -14,7 +14,8 @@ function modernPresentationAllowed(): bool
 
 function presentation(): string
 {
-    return ($_SESSION['presentation'] ?? null) === 'modern' && modernPresentationAllowed() ? 'modern' : 'classic';
+    // A development tab must never change another tab's Classic journey.
+    return ($_GET['ui'] ?? null) === 'modern' && modernPresentationAllowed() ? 'modern' : 'classic';
 }
 
 function selectPresentation(): void
@@ -26,8 +27,21 @@ function selectPresentation(): void
         if ($_GET['ui'] === 'modern' && !modernPresentationAllowed()) {
             throw new HttpError(403, 'The Modern presentation requires private development access.');
         }
-        $_SESSION['presentation'] = $_GET['ui'];
     }
+}
+
+function appUrl(string $path): string
+{
+    if (presentation() !== 'modern') return $path;
+    [$target, $fragment] = array_pad(explode('#', $path, 2), 2, null);
+    return $target . (str_contains($target, '?') ? '&' : '?') . 'ui=modern'
+        . ($fragment === null ? '' : '#' . $fragment);
+}
+
+function assetUrl(string $name): string
+{
+    if (!in_array($name, ['style.css', 'classic.css', 'app.js', 'viewer.js'], true)) throw new LogicException('Unknown application asset');
+    return '/assets/' . $name . '?v=' . substr(hash_file('sha256', __DIR__ . '/../public/assets/' . $name), 0, 16);
 }
 
 function submissionForm(string $mode, bool $preview, array $post, string $nonce, bool $classic): void
@@ -46,7 +60,7 @@ function render(string $view, array $data = [], int $code = 200): void
 
 function redirect(string $path, int $code = 303): void
 {
-    header('Location: ' . $path, true, $code);
+    header('Location: ' . appUrl($path), true, $code);
 }
 
 function validCapability(mixed $token): bool
@@ -243,7 +257,7 @@ function dispatch(JobQueue $queue, string $root, bool $preview, int $maxModels):
         }
         throw new HttpError(410, 'This legacy bookmark does not contain a recoverable job identity.');
     }
-    if (!preg_match('~^/jobs/([a-f0-9]{32})(?:/(status|results|viewer-map|files/([a-z0-9-]{1,64})|structure/([a-z0-9-]{1,64})))?$~D',
+    if (!preg_match('~^/jobs/([a-f0-9]{32})(?:/(status|results|analysis|viewer-map|files/([a-z0-9-]{1,64})|structure/([a-z0-9-]{1,64})))?$~D',
         $path, $match)) {
         throw new HttpError(404, 'Page not found.');
     }
@@ -283,6 +297,25 @@ function dispatch(JobQueue $queue, string $root, bool $preview, int $maxModels):
         }
         render('results', ['job' => $status, 'files' => $files, 'preview' => $preview, 'title' => 'Scientific results',
             'molecularViewer' => $molecularViewer]);
+    } elseif ($section === 'analysis') {
+        $summary = $files->summary();
+        $text = "DREAMM analysis documentation\n\nWorkflow: " . $status['mode'] . "\n";
+        foreach (['method' => 'Scientific method/profile', 'frames' => 'Analysis frames',
+                  'reference_outcome' => 'Reference calculation', 'ensemble_outcome' => 'Ensemble calculation'] as $field => $label) {
+            if (is_scalar($summary[$field] ?? null)) $text .= $label . ': ' . $summary[$field] . "\n";
+        }
+        $text .= "\nThe membrane classifier is applied once to the reference/first conformation.\n"
+            . "Raw labels and final membrane-penetrating residue calls are distinct.\n"
+            . "Terminal/gap flags identify residues requiring particular caution.\n"
+            . "Ensemble occurrence is a conformation count, not thermodynamic occupancy.\n"
+            . "P2Rank scores/probabilities do not establish ligand affinity or experimental binding.\n"
+            . "Conservation and ESSA retain the definitions recorded in the complete scientific archive.\n"
+            . "Model, scaling, feature and software provenance remain with the original analysis evidence.\n"
+            . "Download the complete results archive for those unchanged scientific files.\n";
+        header('Content-Type: text/plain; charset=utf-8');
+        header('Content-Disposition: attachment; filename="DREAMM-analysis.txt"');
+        header('Content-Length: ' . strlen($text));
+        echo $text;
     } elseif ($section === 'viewer-map') {
         $meta = $files->items()['viewer-map'] ?? null;
         if (($meta['role'] ?? null) !== 'viewer-map' || ($meta['bytes'] ?? PHP_INT_MAX) > 8 * 1024 * 1024) {

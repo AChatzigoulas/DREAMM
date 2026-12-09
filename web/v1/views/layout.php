@@ -1,20 +1,14 @@
-<?php
-$otherPresentation = $classic ? 'modern' : 'classic';
-$switchQuery = ['ui' => $otherPresentation];
-if ($view === 'home') $switchQuery['mode'] = $mode;
-$switchPath = in_array($view, ['home', 'error'], true) ? '/' : '';
-?>
 <!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title><?= escape($title) ?> · DREAMM</title>
-  <link rel="stylesheet" href="/assets/style.css">
-  <?php if ($classic): ?><link rel="stylesheet" href="/assets/classic.css"><?php endif; ?>
-  <script src="/assets/app.js" defer></script>
+  <link rel="stylesheet" href="<?= escape(assetUrl('style.css')) ?>">
+  <?php if ($classic): ?><link rel="stylesheet" href="<?= escape(assetUrl('classic.css')) ?>"><?php endif; ?>
+  <script src="<?= escape(assetUrl('app.js')) ?>" defer></script>
   <?php if ($molecularViewer ?? false): ?>
-  <script src="/assets/viewer.js" defer></script>
+  <script src="<?= escape(assetUrl('viewer.js')) ?>" defer></script>
   <?php endif; ?>
 </head>
 <body class="presentation-<?= $classic ? 'classic' : 'modern' ?>" data-presentation="<?= $classic ? 'classic' : 'modern' ?>">
@@ -24,16 +18,15 @@ $switchPath = in_array($view, ['home', 'error'], true) ? '/' : '';
   <div class="shell">
     <div class="classic-title"><a href="/">DREAMM</a></div>
     <p class="classic-subtitle">A web-based server for predicting protein–membrane interfaces using ensemble machine learning</p>
-    <nav aria-label="Main navigation"><a href="/">Predict</a><a href="/recover">Recover job</a><a href="/resources">Resources</a>
-      <?php if (modernPresentationAllowed()): ?><a data-presentation-switch href="<?= escape($switchPath . '?' . http_build_query($switchQuery)) ?>">Modern · development</a><?php endif; ?></nav>
+    <nav aria-label="Main navigation"><a href="/">Predict</a><a href="/recover">Recover job</a><a href="/resources">Resources</a></nav>
   </div>
 </header>
 <?php else: ?>
 <header class="site-header">
   <div class="shell header-inner">
-    <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">◇</span><span>DREAMM<small>Membrane interaction prediction</small></span></a>
-    <nav aria-label="Main navigation"><a href="/">Predict</a><a href="/recover">Recover job</a><a href="/resources">Resources</a>
-      <a data-presentation-switch href="<?= escape($switchPath . '?' . http_build_query($switchQuery)) ?>">Classic</a></nav>
+    <a class="brand" href="<?= escape(appUrl('/')) ?>"><span class="brand-mark" aria-hidden="true">◇</span><span>DREAMM<small>Membrane interaction prediction</small></span></a>
+    <nav aria-label="Main navigation"><a href="<?= escape(appUrl('/')) ?>">Predict</a><a href="<?= escape(appUrl('/recover')) ?>">Recover job</a><a href="<?= escape(appUrl('/resources')) ?>">Resources</a>
+      <a href="/?ui=classic">Classic</a></nav>
   </div>
 </header>
 <?php endif; ?>

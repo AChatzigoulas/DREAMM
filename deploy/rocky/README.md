@@ -189,7 +189,7 @@ Shared credential-free runtime configuration is worker-readable (0644); each
 job's configuration remains private (0600). A startup-only permission failure
 was corrected before any resumed scientific stage ran; its receipt is retained.
 
-## Temporary Classic presentation
+## Classic presentation and private development view
 
 The 9 December presentation-only update makes Classic the default, with
 `https://83.212.81.125/?ui=classic` and
@@ -198,6 +198,15 @@ the existing Apache staging password gate. No DNS or public cutover change is
 made. Modern additionally requires Apache-authenticated `REMOTE_USER` (or the
 loopback-only local preview); removing the staging gate does not grant anonymous
 Modern access through a query parameter or a remembered session preference.
+
+The subsequent interaction audit removed the Classic development-switch link
+and the shared session presentation preference after reproducing both leaks in
+a browser. Ordinary routes always render Classic. Only explicit, privately
+authorized `ui=modern` requests render Modern; its links, forms and redirects
+carry that request choice. A developer tab, browser history or recovery cannot
+change the default of another Classic journey. Shared job capabilities remain
+unchanged. The long-term interface-consolidation decision is pending owner
+review; no redesign or removal of the development view is performed here.
 
 Classic reuses the original green-header/blue-button/dark-footer presentation
 and groups the five workflows with a pocket-analysis checkbox. It retains
@@ -216,15 +225,44 @@ publication integrity, queue/failure states and a synthetic empty-display case.
 Actual protected HTTPS checks reuse completed M1–M5 and GGGS publications;
 download hashes and portable PML contents remain valid. Chrome desktop/mobile
 inspection verifies forms, checkbox operation, Mol* structures, first/last frame
-navigation, site highlights and switching presentations on authorized jobs.
+navigation, site highlights and presentation isolation on authorized jobs.
 Isolated frontend browser states verify queued/running/failed display and active
 completion redirection, without inserting test jobs into the live scientific
 queue. No scientific calculation or qualification benchmark is repeated.
 
-Native Chrome checks pass. An attempted local Firefox headless harness did not
-produce reliable layout measurements; this task makes no new Firefox pass claim.
-Existing optional Mol* WASM/XR restrictions and their working renderer fallback
-are retained without broadening CSP. Presentation rollback copies and acceptance
+The 10 December viewer correction addresses a reproduced startup failure:
+delaying the pinned SDK for 20 seconds caused the old 15-second timeout to
+cancel the iframe load and permanently select the 2D fallback. The parent and
+opaque renderer now use a nonce-bound versioned protocol, bounded longer startup,
+and an explicit retry. WebGL initialization failure remains a clearly labelled
+fallback condition, not normal 3D acceptance. Cartoon, membrane sticks, residue
+selection, surface, reset, frame/site navigation and atom correspondence are
+checked in real browser interactions using retained scientific results.
+
+The redundant analysis-summary panel is removed. Results emphasize predicted
+membrane-penetrating residue counts and the viewer/table pair; only ensemble
+views expose ensemble metrics/legends. An authorized documentation download
+retains method/profile context. Scientific files and result schemas are unchanged.
+
+Latest acceptance distinguishes local and deployed evidence: PHP 8.3.36 local
+checks pass 42 HTTP scenarios across both presentations and lint all 19 PHP
+files. Real local Chromium renders frozen 1RLW, 2KS4, 3RUK and O95425-2 atom/site
+correspondence, including native camera gestures, residue picking, surface and
+the large fixture's A34 warning/4-of-16 occurrence. Delayed-SDK, failed-asset
+retry and deliberately disabled-WebGL cases are separate fault tests. Protected
+staging passes the new 1RLW complete-atom/cartoon/stick and surface checks.
+Rocky PHP 8.3.37 passes the six-exchange fake Unix-socket contract and presentation
+policy checks. The broader post-update staging browser sequence was declined
+by tool approval before execution; do not treat earlier M2–M5 checks as fresh
+acceptance of the updated renderer. That sequence remains pending, alongside
+cross-browser and physical-device checks. No scientific jobs were submitted.
+
+An attempted local Firefox headless harness did not produce reliable layout
+measurements; this task makes no new Firefox pass claim. Physical mobile/touch
+and screen-reader acceptance are separate unverified checks. The main CSP,
+opaque sandbox and asset-only credentialed CORS remain unchanged; unsupported
+general Mol* file/download, illumination and XR controls are not exposed.
+Presentation rollback copies and acceptance
 receipts are stored privately under
 `/var/lib/dreamm-deployment/classic-presentation-20261209/`. Only PHP-FPM needs
 a graceful reload for template/opcache refresh; scientific services are not

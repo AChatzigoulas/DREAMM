@@ -15,6 +15,11 @@ catch (HttpError $error) { check($error->status === 403); }
 $_SERVER['REMOTE_USER'] = 'apache-authenticated';
 selectPresentation();
 check(presentation() === 'modern');
+check(appUrl('/?mode=M3#workflow') === '/?mode=M3&ui=modern#workflow');
+$_GET = [];
+check(presentation() === 'classic');
+check(appUrl('/jobs/example') === '/jobs/example');
+$_GET = ['ui' => 'modern'];
 unset($_SERVER['REMOTE_USER']);
 putenv('DREAMM_PREVIEW=1');
 check(presentation() === 'modern');

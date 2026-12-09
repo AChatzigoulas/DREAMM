@@ -101,7 +101,7 @@ def attack_viewer(browser, base, path):
             const wrongSender = new MessageChannel();
             let wrongSenderAnswered = false;
             wrongSender.port1.onmessage = () => { wrongSenderAnswered = true; };
-            window.postMessage({type:'render', protocol:'dreamm-molecule/1'}, '*', [wrongSender.port2]);
+            window.postMessage({type:'render', protocol:'dreamm-molecule/2'}, '*', [wrongSender.port2]);
             const protectedURL = root + protectedPath + '/structure/frame-00';
             const fetched = fetch(protectedURL, {credentials:'include'}).then(() => true, () => false);
             const script = document.createElement('script'); script.src = protectedURL; document.head.append(script);
@@ -114,11 +114,12 @@ def attack_viewer(browser, base, path):
     finally:
         browser.call("WebDriver:SwitchToFrame", {"id": None})
     result = browser.async_js("""
-        const done = arguments[arguments.length - 1], frame = document.querySelector('[data-webgl]').contentWindow;
+        const done = arguments[arguments.length - 1], element = document.querySelector('[data-webgl]'), frame = element.contentWindow;
+        const channel = new URL(element.src).searchParams.get('channel');
         const make = (change) => Object.assign({
-            type:'render',protocol:'dreamm-molecule/1',request:'a'.repeat(32),sequence:100,frame:'frame-49',
+            type:'render',protocol:'dreamm-molecule/2',channel,request:'a'.repeat(32),sequence:100,frame:'frame-49',
             sha256:'b'.repeat(64),bytes:new ArrayBuffer(1),expected:[1],atomic:false,
-            sets:{reference:[1],pocket:[],interface:[]},
+            sets:{reference:[1],pocket:[],interface:[]},surface:false,selection:[],reset:false,
         },change);
         async function send(data) {
             return await new Promise(resolve=>{
@@ -165,7 +166,7 @@ def run(browser, base, root, output, fallback=False):
     first = example("M1")
     if fallback:
         install_cookie(browser, client, base)
-        browser.visit(base + first + "/results")
+        browser.visit(base + first + "/results?ui=modern")
         browser.wait("return document.querySelector('[data-molecular]')?.dataset.viewerState === 'fallback'")
         assert browser.js("return document.querySelector('[data-fallback] svg').childNodes.length") > 100
         assert browser.js("return !!document.querySelector('[data-frame-download]').href")
@@ -195,13 +196,13 @@ def run(browser, base, root, output, fallback=False):
             assert browser.js("return document.documentElement.scrollWidth <= window.innerWidth + 1")
             browser.screenshot(output / f"{label}-m{mode}.png", full=mode == 1)
         for state, path in statuses.items():
-            browser.visit(base + path)
+            browser.visit(base + path + '?ui=modern')
             expected = "succeeded" if state == "completed" else state
             browser.wait(f"return document.querySelector('[data-state]')?.textContent.trim().toLowerCase() === '{expected}'")
             if state == "completed":
                 assert browser.js("return document.querySelector('[data-stage]').textContent") == "Results published"
             browser.screenshot(output / f"{label}-{state}.png")
-        browser.visit(base + "/unknown-route")
+        browser.visit(base + "/unknown-route?ui=modern")
         browser.wait("return document.querySelector('h1')?.textContent.includes('Request unavailable')")
         browser.screenshot(output / f"{label}-error.png")
 
@@ -209,7 +210,7 @@ def run(browser, base, root, output, fallback=False):
             receipt_code, _, raw = client.call(path + "/viewer-map")
             assert receipt_code == 200
             evidence = json.loads(raw)
-            browser.visit(base + path + "/results")
+            browser.visit(base + path + "/results?ui=modern")
             state = browser.wait("return ['molstar','fallback','unavailable'].includes(document.querySelector('[data-molecular]')?.dataset.viewerState) && document.querySelector('[data-molecular]').dataset.viewerState")
             if state != "molstar":
                 browser.screenshot(output / f"{label}-{case}-unexpected.png")
@@ -250,7 +251,7 @@ def run(browser, base, root, output, fallback=False):
                   ("content-security-policy", "blocked by csp", "dreamm molecule renderer:", "javascript error: http://127."))]
     assert not unexpected, unexpected
     print("Firefox normal workflows: no application console errors or CSP violations", flush=True)
-    browser.visit(base + first + "/results")
+    browser.visit(base + first + "/results?ui=modern")
     browser.wait("return document.querySelector('[data-molecular]')?.dataset.viewerState==='molstar'")
     attack_viewer(browser, base, first)
 

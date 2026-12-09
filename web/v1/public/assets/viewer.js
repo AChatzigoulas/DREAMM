@@ -13,15 +13,23 @@ async function startMolecularViewer(panel) {
   const fallback = panel.querySelector('[data-fallback]');
   const atomToggle = panel.querySelector('[data-representation]');
   const clear = panel.querySelector('[data-clear-site]');
+  const reset = panel.querySelector('[data-reset-view]');
+  const surfaceInput = panel.querySelector('[data-surface]');
+  const retry = panel.querySelector('[data-retry-view]');
+  const clearResidue = panel.querySelector('[data-clear-residue]');
+  const residueDetail = panel.querySelector('[data-residue-detail]');
   const siteBox = document.querySelector('[data-ranked-sites]');
   const siteList = siteBox.querySelector('[data-site-list]');
   const byId = new Map();
   const frames = new Map();
   const sites = new Map();
-  let rendererReady, frame, rawFrame, site, pocket, atomic = false;
-  let serial = 0, drawing = Promise.resolve(), renderingFailed = false;
+  let rendererReady, rendererChannel, frame, rawFrame, site, pocket, residue, atomic = false;
+  let serial = 0, drawing = Promise.resolve(), resetCamera = false;
   let rendererSequence = 0;
-  const protocol = 'dreamm-molecule/1';
+  const protocol = 'dreamm-molecule/2';
+  const exactKeys = (value, keys) => value && typeof value === 'object' && !Array.isArray(value)
+    && Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key));
+  const rendererError = code => Object.assign(new Error(code), { code });
 
   const okId = value => typeof value === 'string' && /^[a-z0-9-]{1,64}$/.test(value);
   const uniq = values => [...new Set(values)];
@@ -99,6 +107,7 @@ async function startMolecularViewer(panel) {
     const target = sites.get(id);
     if (!target) return;
     site = target;
+    residue = null;
     if (!site.members.has(frameInput.value)) frameInput.value = site.members.keys().next().value;
     pocket = '';
     queueDraw();
@@ -109,6 +118,7 @@ async function startMolecularViewer(panel) {
     const target = model && [...model.pockets.values()].find(p => String(p.rank) === id);
     if (!target) return;
     site = null;
+    residue = null;
     frameInput.value = model.id;
     pocket = target.id;
     queueDraw();
@@ -168,40 +178,84 @@ async function startMolecularViewer(panel) {
   const colors = { reference: '#ecac53', pocket: '#55d5d0', interface: '#ee78ad' };
   function drawInFrame(model, sets) {
     rendererReady ??= new Promise((resolve, reject) => {
+      rendererChannel = crypto.randomUUID().replaceAll('-', '');
+      const bootChannel = rendererChannel;
       const receive = event => {
         if (!event.isTrusted || event.source !== canvasHost.contentWindow || event.origin !== 'null'
-            || event.data !== 'dreamm-renderer-ready') return;
+            || !exactKeys(event.data, ['type', 'protocol', 'channel'])
+            || event.data.type !== 'ready' || event.data.protocol !== protocol
+            || event.data.channel !== bootChannel) return;
         window.removeEventListener('message', receive);
         clearTimeout(timer);
         resolve();
       };
       const timer = setTimeout(() => {
         window.removeEventListener('message', receive);
-        reject(new Error('Renderer initialization timed out'));
-      }, 15000);
+        reject(rendererError('renderer_startup_timeout'));
+      }, 90000);
       window.addEventListener('message', receive);
-      canvasHost.src = '/molecular-frame';
+      canvasHost.src = `/molecular-frame?channel=${bootChannel}`;
     });
     return rendererReady.then(() => new Promise((resolve, reject) => {
       const channel = new MessageChannel();
-      const correlation = { protocol, request: crypto.randomUUID().replaceAll('-', ''),
+      const correlation = { protocol, channel: rendererChannel, request: crypto.randomUUID().replaceAll('-', ''),
         sequence: ++rendererSequence, frame: model.id, sha256: model.sha256 };
-      const finish = ok => {
+      const finish = reason => {
         channel.port1.close();
         clearTimeout(timer);
-        if (ok) resolve();
-        else reject(new Error('Molecular renderer unavailable'));
+        if (!reason) resolve();
+        else reject(rendererError(reason));
       };
-      const timer = setTimeout(() => finish(false), 40000);
+      const timer = setTimeout(() => finish('renderer_render_timeout'), 60000);
       channel.port1.onmessage = event => {
         const reply = event.data;
-        finish(reply?.status === 'rendered' && Object.keys(correlation).every(key => reply[key] === correlation[key]));
+        const keys = [...Object.keys(correlation), 'status', ...(reply?.status === 'unavailable' ? ['reason'] : [])];
+        if (!exactKeys(reply, keys) || !Object.keys(correlation).every(key => reply[key] === correlation[key])) {
+          finish('renderer_invalid_reply');
+        } else if (reply.status === 'rendered') finish();
+        else finish(reply.status === 'unavailable' && reply.reason === 'webgl_unavailable'
+          ? 'webgl_unavailable' : 'renderer_failed');
       };
       const sort = ids => [...ids].sort((a, b) => a - b);
       canvasHost.contentWindow.postMessage({ type: 'render', ...correlation, bytes: rawFrame.bytes,
         expected: sort(rawFrame.atoms.keys()), sets: Object.fromEntries(Object.entries(sets).map(([k, v]) => [k, sort(v)])),
-        atomic }, '*', [channel.port2]);
+        atomic, surface: surfaceInput.checked, selection: sort(model.residues.get(residue)?.atoms ?? []),
+        reset: resetCamera }, '*', [channel.port2]);
     }));
+  }
+
+  function residueControls(model) {
+    if (!model.residues.has(residue)) residue = null;
+    clearResidue.hidden = !residue;
+    const selected = model.residues.get(residue);
+    residueDetail.textContent = selected
+      ? `${selected.amino_acid} · chain ${selected.chain.trim() || '(blank)'} · residue ${selected.residue}${selected.insertion}` : '';
+    for (const button of document.querySelectorAll('[data-select-residue]')) {
+      button.setAttribute('aria-pressed', String(button.dataset.selectResidue === residue));
+    }
+  }
+
+  function connectResidueTable() {
+    const table = document.querySelector('[data-membrane-table] table');
+    if (!table) return;
+    const columns = [...table.querySelectorAll('thead th')].map(cell => cell.dataset.column);
+    const chain = columns.indexOf('chain'), number = columns.indexOf('resnum'), amino = columns.indexOf('Amino acid');
+    if (chain < 0 || number < 0 || amino < 0) return;
+    const reference = byId.values().next().value;
+    for (const row of table.tBodies[0].rows) {
+      const cells = row.cells;
+      const matches = [...reference.residues.values()].filter(item => item.chain.trim() === cells[chain].textContent.trim()
+        && `${item.residue}${item.insertion}` === cells[number].textContent.trim()
+        && item.amino_acid === cells[amino].textContent.trim());
+      if (matches.length !== 1) continue; // Never guess a missing or ambiguous identity.
+      const button = document.createElement('button');
+      button.type = 'button'; button.className = 'text-button';
+      button.dataset.selectResidue = matches[0].uid;
+      button.setAttribute('aria-pressed', 'false');
+      button.setAttribute('aria-label', `Show ${matches[0].amino_acid} ${matches[0].chain || 'blank chain'} ${matches[0].residue}${matches[0].insertion} in structure`);
+      button.textContent = cells[number].textContent;
+      cells[number].replaceChildren(button);
+    }
   }
 
   function fallbackTrace(atoms, sets) {
@@ -269,8 +323,12 @@ async function startMolecularViewer(panel) {
     const model = byId.get(frameInput.value);
     const selected = controls(model);
     const sets = highlights(model, selected);
-    message.textContent = `Loading frame ${model.index}…`;
+    residueControls(model);
+    message.textContent = byId.size === 1 ? 'Loading the interactive 3D structure…' : `Loading conformation ${model.index}…`;
     panel.dataset.viewerState = 'loading';
+    retry.hidden = true;
+    fallback.hidden = true;
+    canvasHost.hidden = false;
     if (model.id !== frame?.id) {
       const bytes = await fetchResult(`${base}/structure/${model.id}`, 10_000_000);
       if (await sha(bytes) !== model.sha256) throw new Error('Frame fingerprint differs from the viewer receipt');
@@ -279,25 +337,22 @@ async function startMolecularViewer(panel) {
       frame = model;
     }
     if (ticket !== serial) return;
-    if (!renderingFailed) {
-      try {
-        await drawInFrame(model, sets);
-      } catch (error) {
-        console.warn('DREAMM molecule renderer:', error.message);
-        renderingFailed = true;
-        canvasHost.removeAttribute('src');
-        canvasHost.hidden = true;
-        atomToggle.hidden = true;
-      }
+    let failure;
+    try {
+      await drawInFrame(model, sets);
+    } catch (error) {
+      failure = error.code ?? 'renderer_failed';
+      console.warn('DREAMM molecule renderer:', failure);
     }
     if (ticket !== serial) return;
-    if (renderingFailed) {
-      fallback.hidden = false;
-      fallbackTrace(rawFrame.atoms, sets);
-    } else {
-      canvasHost.hidden = false;
+    resetCamera = false;
+    canvasHost.hidden = Boolean(failure);
+    retry.hidden = !failure;
+    panel.dataset.viewerError = failure ?? '';
+    if (failure === 'webgl_unavailable') {
+      fallback.hidden = false; fallbackTrace(rawFrame.atoms, sets);
     }
-    panel.dataset.viewerState = renderingFailed ? 'fallback' : 'molstar';
+    panel.dataset.viewerState = failure === 'webgl_unavailable' ? 'fallback' : failure ? 'error' : 'molstar';
     panel.dataset.renderedFrame = model.id;
     panel.dataset.renderedStyle = atomic ? 'atomic' : 'cartoon';
     panel.dataset.renderedAtoms = String(model.atom_count);
@@ -305,8 +360,12 @@ async function startMolecularViewer(panel) {
     panel.dataset.referenceAtoms = String(sets.reference.length);
     panel.dataset.pocketAtoms = String(sets.pocket.length);
     panel.dataset.interfaceAtoms = String(sets.interface.length);
-    message.textContent = `Frame ${model.index} · ${model.atom_count.toLocaleString()} atoms · `
-      + (renderingFailed ? '3D unavailable. Showing a verified Cα projection.' : 'Mol* 3D structure.');
+    panel.dataset.selectedResidue = residue ?? '';
+    panel.dataset.renderedSurface = String(surfaceInput.checked);
+    message.textContent = failure === 'webgl_unavailable'
+      ? 'This browser could not initialize WebGL. A 2D Cα projection is shown; try another WebGL-capable browser for interactive 3D.'
+      : failure ? 'The 3D viewer could not finish loading. Retry the viewer; structure downloads and scientific tables remain available.'
+      : (byId.size > 1 ? `Conformation ${model.index} · ` : '') + `${model.atom_count.toLocaleString()} atoms · Interactive Mol* 3D structure.`;
   }
 
   function queueDraw() {
@@ -317,6 +376,7 @@ async function startMolecularViewer(panel) {
       if (ticket !== serial) return;
       canvasHost.hidden = true;
       fallback.hidden = true;
+      retry.hidden = false;
       panel.dataset.viewerState = 'unavailable';
       message.textContent = 'This frame could not be verified for visualization. Its protected export and the result tables are below.';
     });
@@ -327,9 +387,14 @@ async function startMolecularViewer(panel) {
     const bytes = await fetchResult(`${base}/viewer-map`, 8 * 1024 * 1024);
     validateMap(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)));
     shortlist();
-    frameInput.addEventListener('change', () => { pocket = ''; queueDraw(); });
-    pocketInput.addEventListener('change', () => { site = null; pocket = pocketInput.value; queueDraw(); });
+    connectResidueTable();
+    frameInput.addEventListener('change', () => { pocket = ''; residue = null; queueDraw(); });
+    pocketInput.addEventListener('change', () => { site = null; residue = null; pocket = pocketInput.value; queueDraw(); });
     clear.addEventListener('click', () => { site = null; pocket = ''; queueDraw(); });
+    clearResidue.addEventListener('click', () => { residue = null; queueDraw(); });
+    reset.addEventListener('click', () => { resetCamera = true; queueDraw(); });
+    surfaceInput.addEventListener('change', queueDraw);
+    retry.addEventListener('click', () => { rendererReady = undefined; rendererSequence = 0; queueDraw(); });
     atomToggle.addEventListener('click', () => {
       atomic = !atomic;
       atomToggle.setAttribute('aria-pressed', String(atomic));
@@ -337,9 +402,12 @@ async function startMolecularViewer(panel) {
       queueDraw();
     });
     document.addEventListener('click', event => {
-      const button = event.target.closest('[data-select-site], [data-select-pocket]');
+      const button = event.target.closest('[data-select-site], [data-select-pocket], [data-select-residue]');
       if (!button) return;
-      if (button.dataset.selectSite) setSite(button.dataset.selectSite);
+      if (button.dataset.selectResidue) {
+        if (!byId.get(frameInput.value).residues.has(button.dataset.selectResidue)) return;
+        residue = button.dataset.selectResidue; queueDraw();
+      } else if (button.dataset.selectSite) setSite(button.dataset.selectSite);
       else setPocket(button.dataset.selectPocket, button.dataset.pocketFrame);
       if (button.closest('.data-card')) {
         document.getElementById('viewer-title').focus({ preventScroll: true });

@@ -13,7 +13,8 @@ import tempfile
 import time
 import unittest
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
+from html import unescape
 from urllib.request import HTTPCookieProcessor, HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 from stage_preview import WEB, stage
@@ -30,6 +31,8 @@ class Client:
         self.http = build_opener(ProxyHandler({}), HTTPCookieProcessor(CookieJar()), NoRedirect())
 
     def call(self, path, post=None, files=None):
+        if getattr(self, 'ui', None) and not re.search(r'(?:[?&])ui(?:=|\[)', path):
+            path += ('&' if '?' in path else '?') + 'ui=' + self.ui
         headers = {}
         data = None
         if files:
@@ -56,7 +59,7 @@ class Client:
         code, _, page = self.call("/?mode=" + mode)
         assert code == 200, (code, page[:120])
         sections = re.findall(rb'<form\b[^>]*>.*?</form>', page, re.S)
-        section = next(part for part in sections if f'action="{action}"'.encode() in part
+        section = next(part for part in sections if urlsplit(unescape(re.search(rb'action="([^"]+)"',part)[1].decode())).path == action
                        and f'data-mode="{mode}"'.encode() in part)
         fields = {name.decode(): value.decode() for name, value in
                   re.findall(rb'type="hidden" name="([a-z]+)" value="([a-zA-Z0-9]+)"', section)}
@@ -104,7 +107,7 @@ class HttpTests(unittest.TestCase):
     def submitted(self, path, fields, files=None):
         code, headers, body = self.client.call(path, fields, files)
         self.assertEqual(code, 303, body[:500])
-        return headers["Location"]
+        return urlsplit(headers["Location"]).path
 
     def job(self, path):
         code, headers, raw = self.client.call(path + "/status")

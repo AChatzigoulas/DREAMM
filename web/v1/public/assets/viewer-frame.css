@@ -1,3 +1,5 @@
 html, body { margin: 0; height: 100%; background: #122c40; overflow: hidden; }
 #molecule { position: absolute; inset: 0; }
 .msp-state-snapshot-viewport-controls { display: none !important; }
+/* Unsupported optional GPU/XR modes are not part of DREAMM's verified viewer. */
+button[title="Illumination"], button[title*="Reality"] { display: none !important; }

@@ -103,12 +103,14 @@ final class ResultFiles
                 return [];
             }
             $rows = [];
-            while (count($rows) < 150 && ($row = fgetcsv($stream, 0, $separator, '"', '')) !== false) {
+            $total = 0;
+            while (($row = fgetcsv($stream, 0, $separator, '"', '')) !== false) {
                 if (count($row) === count($head) && $row !== [null]) {
-                    $rows[] = $row;
+                    ++$total;
+                    if (count($rows) < 150) $rows[] = $row;
                 }
             }
-            return ['head' => $head, 'rows' => $rows, 'truncated' => !feof($stream)];
+            return ['head' => $head, 'rows' => $rows, 'total_rows' => $total, 'truncated' => $total > 150];
         } finally {
             fclose($stream);
         }

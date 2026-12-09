@@ -14,9 +14,12 @@ No legacy execution PHP, JSmol, jQuery or Bootstrap runtime is restored.
 On the password-protected staging server, open
 [`https://83.212.81.125/?ui=classic`](https://83.212.81.125/?ui=classic) or
 [`https://83.212.81.125/?ui=modern`](https://83.212.81.125/?ui=modern).
-The navigation switch changes only the presentation, including on an existing
-job/results page. The choice persists in the same PHP session; job capabilities
-and recovery keys remain unchanged. Other tabs in that session share the choice.
+Classic contains no development links or presentation-switching controls.
+Ordinary URLs, form submissions, recovery and redirects always remain Classic.
+Modern requires explicit `ui=modern` on the request; its own links/forms carry
+that choice. It never sets a shared session preference, so a development tab
+cannot change a Classic tab. Job capabilities and recovery keys are shared
+without changing presentation or authorization.
 Modern is available only in local preview or when Apache supplies an
 authenticated `REMOTE_USER`; an ordinary client header cannot enable it.
 Without that private access, Classic is used and explicit Modern requests fail
@@ -24,7 +27,7 @@ with 403. Both views currently remain behind staging authentication.
 
 Run `php -n web/v1/tests/presentation_policy_test.php` for the private-access
 guard. `tests/test_presentations.py` extends the existing isolated HTTP tests for
-both views, including mmCIF handoff, unique form identities and view switching.
+both views, including mmCIF handoff, unique form identities and tab isolation.
 The retained Firefox suite explicitly selects Modern for its layout selectors.
 
 ## Local preview on Windows
@@ -91,7 +94,11 @@ HTTP/HTTPS exposure. See the [deployment record](../../deploy/rocky/README.md).
 
 ## Scientific visualization
 
-The local [Mol* v5.13.0 release](https://github.com/molstar/molstar/releases/tag/v5.13.0) is pinned by registry signature, archive integrity and bundle hashes in `config/molstar-lock.json`. It loads complete single-frame PDBs, verifies rendered atom serials and colors published membrane calls, pocket atoms and associated residues separately. Selecting a ranked site opens an occurrence if the current frame lacks one. Later frame changes preserve the selected site and clear its pocket and interface layers when it is absent. Atom detail and a verified Cα fallback are available. Result tables and authorized original exports work without WebGL.
+The local [Mol* v5.13.0 release](https://github.com/molstar/molstar/releases/tag/v5.13.0) is pinned by registry signature, archive integrity and bundle hashes in `config/molstar-lock.json`. It loads complete single-frame PDBs and verifies rendered atom serials. The default cartoon displays predicted membrane-penetrating residues as contrasting sticks. Users can rotate, pan, zoom, reset, inspect residue labels, select predicted residues in the table, and enable a molecular surface or atomic detail. Selecting a ranked site opens an occurrence if the current frame lacks one. Later frame changes preserve the selected site, clear an individually selected residue, and remove pocket/interface layers when the site is absent. The single-structure view hides conformation and pocket controls that do not apply.
+
+Results put the structure and predicted-residue table first. Ensemble views additionally show conformation counts, ranked sites and published pocket/ESSA/Conservation tables. Method/profile metadata is available through the authorized **Analysis documentation** download and the unchanged scientific exports. Table counts include all published rows even when the preview is limited to 150.
+
+Renderer startup allows 90 seconds and individual renders 60 seconds. A loading or rendering error offers **Retry 3D viewer**, without cancelling a slow load after 15 seconds or permanently latching a fallback. Only a WebGL initialization failure displays the explicitly labelled, verified 2D Cα projection. Result tables and protected exports remain available independently of WebGL. First-party asset URLs include their content fingerprint to avoid mixing cached parent and renderer implementations after an update.
 
 Publish an optional `viewer-map` artifact with role `viewer-map` and schema `dreamm-viewer/1`. Each ordered frame uses a contiguous `frame-00` through `frame-50` artifact ID, an index, predictor filename, full SHA-256 and atomic count. The frame includes membrane residue identities and their exact atom serials, plus P2Rank pockets with published serials, scores and associated reference residue UIDs. Ranked-site records link to the original frame and pocket identities and carry observed frame counts. The preview builder demonstrates the adapter against frozen evidence. Use the **exact P2Rank input bytes** for ensemble frame artifacts. An aligned or prepared export with a different fingerprint cannot be substituted. Publications without a viewer map still render scientific tables and downloads.
 

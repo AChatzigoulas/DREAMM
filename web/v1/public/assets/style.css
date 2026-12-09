@@ -83,6 +83,17 @@ details p { margin: .4rem 0; }
 .warnings { padding-left: 1.2rem; color: var(--muted); }
 .warnings:empty, [data-failure]:empty { display: none; }
 .result-grid { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 1rem; margin: 1rem 0; }
+.result-workspace { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(270px, 1fr); gap: 1rem; margin: 1rem 0; align-items: start; }
+.result-count { margin: .6rem 0; font-size: 1.1rem; }
+.residue-card h2 { font-size: 1.35rem; }
+.residue-card .table-scroll { max-height: 580px; }
+.residue-card th { white-space: normal; }
+.surface-control { display: inline-flex; gap: .45rem; align-items: center; margin: 0; }
+.surface-control input[type=checkbox] { width: 20px; min-height: 20px; height: 20px; accent-color: var(--teal); }
+.result-workspace .molecular-screen { height: clamp(400px, 48vw, 620px); }
+.ranked-shortlist ol { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: .6rem; }
+[data-select-residue][aria-pressed=true] { background: #fff4bb; color: #3b3212; }
+@media (max-width: 900px) { .result-workspace { grid-template-columns: minmax(0, 1fr); } .result-workspace .molecular-screen { height: 420px; } }
 .structure-screen { margin-top: .7rem; background: #102d40; border-radius: 10px; overflow: hidden; }
 .structure-screen svg { display: block; width: 100%; min-height: 160px; }
 .molecular-screen { display: block; width: 100%; height: clamp(310px, 42vw, 500px); margin-top: .8rem;

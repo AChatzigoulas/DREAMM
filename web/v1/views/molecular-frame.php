@@ -21,6 +21,7 @@ if (!hash_equals($pin['files']['molstar.css']['sha256'], hash('sha256', $vendorC
     exit;
 }
 $nonce = bin2hex(random_bytes(16));
+$channel = is_string($_GET['channel'] ?? null) && preg_match('/^[a-f0-9]{32}$/D', $_GET['channel']) ? $_GET['channel'] : '';
 header("Content-Security-Policy: sandbox allow-scripts; default-src 'none'; script-src '$vendorScript' '$frameScript' 'unsafe-eval'; style-src 'nonce-$nonce'; img-src data:; connect-src blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'self'; form-action 'none'");
 ?>
 <!doctype html>
@@ -28,10 +29,11 @@ header("Content-Security-Policy: sandbox allow-scripts; default-src 'none'; scri
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="dreamm-channel" content="<?= $channel ?>">
 <title>DREAMM molecule viewer</title>
 <style nonce="<?= $nonce ?>"><?= $css ?></style>
 <script src="/assets/molstar-5.13.0/molstar.js" crossorigin="<?= $scriptCredentials ?>" integrity="<?= htmlspecialchars($vendorScript, ENT_QUOTES) ?>" defer></script>
-<script src="/assets/viewer-frame.js" crossorigin="<?= $scriptCredentials ?>" integrity="<?= htmlspecialchars($frameScript, ENT_QUOTES) ?>" defer></script>
+<script src="/assets/viewer-frame.js?v=<?= substr(hash_file('sha256', $assets . 'viewer-frame.js'), 0, 16) ?>" crossorigin="<?= $scriptCredentials ?>" integrity="<?= htmlspecialchars($frameScript, ENT_QUOTES) ?>" defer></script>
 </head>
 <body><div id="molecule"></div></body>
 </html>
