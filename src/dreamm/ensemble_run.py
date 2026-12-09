@@ -170,7 +170,7 @@ def prepare_frames(raw_frames,ref,spans,work,*,generated=False):
     from moleculekit.tools.preparation import systemPrepare
     import numpy as np
     from dreamm_m1.identity import residue_label
-    from .modern_preparation import SETTINGS
+    from .modern_preparation import SETTINGS, specification_receipt
     from .modern import filter_reference
     from .ensemble_analysis import measured
     # Predictor-only conventional residue labels; preparation bytes stay intact.
@@ -208,7 +208,7 @@ def prepare_frames(raw_frames,ref,spans,work,*,generated=False):
                     'schema':'dreamm-m5-preparation-topology/3',**topology,
                     'nonstandard_detection':'explicit_bonds_only','reference_sha256':digest(raw_frames[0])}))
             else:molecule,detected,details=systemPrepare(molecule,**settings)
-            (work/f'preparation-specs-{i:02d}.json').write_bytes(canonical(detected))
+            (work/f'preparation-specs-{i:02d}.json').write_bytes(canonical(specification_receipt(detected)))
             details.to_csv(work/f'preparation-details-{i:02d}.csv',index=False)
             ca_indices=alignment_indices(molecule)
             molecule.center(loc=(0,0,0),sel='all');prepared=(work/'prepared')/name;molecule.write(str(prepared))

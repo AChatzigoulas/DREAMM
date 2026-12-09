@@ -19,7 +19,30 @@ from .modern import filter_reference
 SETTINGS = {'titration': True, 'pH': 7.0, 'force_protonation': None, 'no_opt': None,
             'no_prot': None, 'no_titr': None, 'hold_nonpeptidic_bonds': True,
             'verbose': False, 'return_details': True, 'hydrophobic_thickness': None,
-            'plot_pka': None, 'titrate': None, 'detect_specs': None, 'guess_bonds': True}
+            'plot_pka': None, 'titrate': None, 'detect_specs': None, 'guess_bonds': False}
+
+
+def specification_receipt(specs):
+    """Record native detector data without altering the objects used by chemistry.
+
+    Modern MoleculeKit returns dataclasses containing UniqueResidueID objects
+    and NumPy scalar fields for explicit crosslinks, including disulfides.
+    Preserve their fields rather than failing JSON encoding or dropping specs.
+    """
+    from dataclasses import fields, is_dataclass
+    def plain(value):
+        if value is None or isinstance(value,(str,bool,int,float)):return value
+        if isinstance(value,(list,tuple)):return [plain(v) for v in value]
+        if isinstance(value,dict):return {k:plain(v) for k,v in value.items()}
+        if is_dataclass(value):
+            return {'kind':type(value).__name__,**{f.name:plain(getattr(value,f.name)) for f in fields(value)}}
+        kind=type(value)
+        if kind.__module__=='moleculekit.molecule' and kind.__name__ in ('UniqueResidueID','UniqueAtomID'):
+            return {key:plain(getattr(value,key,None)) for key in value._fields}
+        if kind.__module__.startswith('numpy') and getattr(value,'ndim',None)==0:
+            return plain(value.item())
+        raise TypeError('unsupported preparation specification field: '+kind.__name__)
+    return plain(specs)
 
 
 def reference_segments(raw, source_sha256):
@@ -163,7 +186,7 @@ def prepare_reference(input_path, *, expected_sha256, charge_python, work, chain
         'segment_projection':{'native_sha256':hashlib.sha256(native).hexdigest(),
             'final_sha256':hashlib.sha256(final).hexdigest(),
             'policy':'pinned legacy-tool PDB writer compatibility (CRYST1 and synthetic segment); native retained'},
-        'detected_specs':detected_specs,
+        'detected_specs':specification_receipt(detected_specs),
         'versions':{name:importlib.metadata.version(name) for name in
                     ('moleculekit','acellera-pdb2pqr','acellera-propka')},
         'source_to_prepared':comparison(before.read_bytes(),after),

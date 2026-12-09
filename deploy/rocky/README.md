@@ -73,11 +73,13 @@ scientific acceptance are recorded separately below.
 Installed versions are Python 3.14.10, Temurin Java 21.0.13+9 LTS, Julia
 1.10.13 and P2Rank 2.5.1. The original ProtDCal 470+29 implementation, vendor
 MSMS, MoleculeKit, HH-suite and scientific locks are retained. The current CLI
-has SHA-256 `abe21415be4b3bbcfaf65e94b8b28bd04253600ce189f55175909f96fc70a6b2`.
-The preceding CLI (`acbf8cedf063ae4567b6030af3bbaf40403b9d52fec7a8b4b11a04c5bc30e23f`)
-and original installation are retained privately. The current build changes only
-`dreamm/ensemble_run.py` within the preceding scientific zipapp; all M1 code,
-classifier, dependencies and scientific pins are byte-identical.
+has SHA-256 `1fe3b05e355bedb24a2885a67bfd20f7df26f09545e671a3b088740a1993a376`.
+The preceding CLI (`abe21415be4b3bbcfaf65e94b8b28bd04253600ce189f55175909f96fc70a6b2`),
+earlier compatibility artifacts and original installation are retained privately.
+The current build changes only `dreamm/modern_preparation.py` and
+`dreamm/ensemble_run.py` within the preceding scientific zipapp: the common
+bond-guessing option and detector receipt serialization. Classifier, features,
+scaling, postprocessing, dependencies and scientific-asset pins are unchanged.
 This resource-policy revision changes receipt transport, receipt-aware completion
 checks and remaining-stage deadline accounting; it does not change scientific
 calculations. Only the receipt helper's first-party source pin changes in
@@ -130,14 +132,15 @@ or an ExProSE-created covalent bond. There is also a short CE1–ASN CB contact
 (2.3106165843774242 Å) in the prepared reference; sampling retains local strain
 from rebuilt atoms and does not establish experimentally plausible side chains.
 
-Only M5 ensemble preparation now sets `guess_bonds=False`. Explicit bond
+The initial 8 December correction set `guess_bonds=False` for M5 ensemble
+preparation only. The shared policy below supersedes that scope. Explicit bond
 detection remains active, with PDB2PQR's existing residue templates, titration,
 disulfide detection and preparation options unchanged. Explicit bonds present
 in the filtered reference are copied by unique author chain/residue/insertion/
 atom/alternate/element identity into generated frames; missing heavy endpoints,
 conflicting bonds and unsupported explicit chemistry fail. Missing hydrogen
 endpoints in polar-only generator output are recorded. No reference bonds are
-invented from distances. M1 and M2/M3/M4 preparation defaults are unchanged.
+invented from distances by this adapter.
 The former 1RLW-only exception is replaced by this versioned M5 policy, recorded
 in each `preparation-topology-*.json` receipt.
 
@@ -185,6 +188,78 @@ before using the ordinary CLI. No client-supplied checkpoint paths are accepted.
 Shared credential-free runtime configuration is worker-readable (0644); each
 job's configuration remains private (0600). A startup-only permission failure
 was corrected before any resumed scientific stage ran; its receipt is retained.
+
+## Shared preparation policy
+
+On 9 December 2026 the common M1–M5 setting was qualified as
+`systemPrepare(..., guess_bonds=False, detect_specs=None)`. The flag controls
+only the modern nonstandard-residue detector's fallback full-graph guessing
+when input bonds are absent. DREAMM does not consume that guessed graph as a
+descriptor, surface, dynamics or classifier input. PDB2PQR's independent
+template-based preparation, peptide links, pH 7.0 protonation and disulfide
+recognition remain active. This does **not** disable all geometry-based
+preparation or bypass detection of declared unsupported chemistry.
+
+| Frozen M1 control | Residues | Matching real raw labels | Matching final calls/flags |
+| --- | ---: | ---: | ---: |
+| 1RLW | 126 | 95/95 | 7/7 |
+| 8YOQ | 367 | 244/244 | 1/1 |
+| 3RUK chain A | 464 | 285/285 | 11/11 |
+| O95425-2 | 1,788 | 1,544/1,544 | 69/69 |
+
+Native False preparations preserve every atom/residue identity and coordinate
+and reproduce each frozen legacy-compatible prepared PDB exactly. Protonation
+tables match the accepted True preparations byte-for-byte. The existing
+8YOQ/O95425 writer metadata projections are applied to both sides; no new
+coordinate projection or numerical tolerance was introduced. The independent
+external charge pass is unaffected by this option; its exact accepted PQRs were
+reused. All 499 descriptor columns across all 2,745 residue rows and the ordered
+727-column feature checkpoints were hash-verified and reused **after** matching
+their preparation inputs. Actual scaling and original-model inference were
+executed again: 2,168 raw labels and 88 final calls/terminal flags match. Existing
+accepted machine-precision scaling differences remain; no new searches,
+descriptor extraction, training or full M1 run was performed.
+
+The 46-residue crambin structure 1CRN was obtained from
+[RCSB](https://files.rcsb.org/download/1CRN.pdb). A separate copy omitted only
+CONECT/SSBOND/LINK annotations, preserving all deposited atom records and
+coordinates. Both settings detected disulfides 3–40, 4–32 and 16–26, assigned
+all six cysteines CYX without thiol hydrogens, and produced byte-identical
+prepared PDBs, identical 642 atomic charges and 45 peptide links. Explicit
+connectivity yields the same detected disulfides for either flag; an
+unsupported explicit bond still raises an error. On Rocky, the common False
+setting passed the full two-pass explicit-disulfide preparation and a separate
+no-connectivity check, with all 11 focused preparation/topology tests passing.
+
+Two frozen 2KS4 frames (0 and 19) passed the shared M3/M4 preparation path with
+False: prepared, aligned and exact P2Rank-input bytes match their accepted True
+outputs. Their existing downstream results remain applicable; P2Rank, ESSA and
+clustering were not rerun. M5 already used False and retains its accepted
+generation and downstream evidence.
+
+The detector can return `ChainResidueSpec` dataclasses containing native
+`UniqueResidueID` objects and NumPy scalar fields. An existing JSON receipt
+failure for such explicit/disulfide specifications was corrected by copying
+their complete fields into serializable records. No specification is discarded,
+and the native objects passed to preparation are unchanged. Standard receipts
+with an empty specification list retain that representation. The new recipe
+and CLI hashes fence future checkpoints; running jobs retain their immutable
+previous CLI, rather than changing preparation policy midway through a job.
+
+This evidence establishes equivalence on the tested original controls and
+ordinary disulfides, not arbitrary undeclared covalent chemistry. Nonstandard
+crosslinks require explicit, supported connectivity; proximity alone is not
+proof of a bond. Chemically correct element annotations remain an input
+requirement. The malformed AAY/GGGS uploads were not used to justify this
+setting, no automatic element correction was added, and their original files
+and invalid-input diagnosis remain intact. Molecular preparation and disulfide
+geometry checks retain their original limitations; this change adds no new
+chemistry or molecular-accuracy claim.
+
+Upstream API references: [systemPrepare](https://software.acellera.com/moleculekit/reference/moleculekit.tools.preparation.html)
+and [nonstandard-residue detection](https://software.acellera.com/moleculekit/reference/moleculekit.tools.nonstandard_residues.html).
+The installed 1.17.19 source, rather than changing online documentation, defines
+the tested behavior. Its PDB2PQR disulfide check remains independent of this flag.
 
 ## Encrypted system-disk swap
 

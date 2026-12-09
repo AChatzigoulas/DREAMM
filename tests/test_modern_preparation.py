@@ -3,7 +3,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from dreamm.modern_preparation import comparison, identities, prepare_reference, reference_segments, SETTINGS
+from dreamm.modern_preparation import comparison, identities, prepare_reference, reference_segments, specification_receipt, SETTINGS
 from dreamm_m1.preparation import PDB2PQR_OPTIONS
 
 
@@ -44,11 +44,31 @@ class PreparationEvidenceTests(unittest.TestCase):
     def test_scientific_parameters_remain_explicit_and_no_terminal_flags_restored(self):
         self.assertEqual(SETTINGS['pH'], 7.0)
         self.assertTrue(SETTINGS['titration'])
+        self.assertFalse(SETTINGS['guess_bonds'])
+        self.assertIsNone(SETTINGS['detect_specs'])
+        self.assertTrue(SETTINGS['hold_nonpeptidic_bonds'])
         self.assertEqual(tuple(PDB2PQR_OPTIONS), ('--with-ph=7.0', '--ff=PARSE', '--ffout=AMBER',
             '--whitespace', '--titration-state-method', 'propka'))
         self.assertNotIn('--neutraln', PDB2PQR_OPTIONS)
         self.assertNotIn('--neutralc', PDB2PQR_OPTIONS)
         self.assertNotIn('--keep-chain', PDB2PQR_OPTIONS)
+
+    def test_native_specification_receipt_preserves_fields_without_mutation(self):
+        from dataclasses import dataclass
+        from dreamm_m1.identity import canonical
+        @dataclass
+        class Spec:
+            resname: str
+            residue: dict
+            new_resname: str
+        native=Spec('CYS',{'chain':'A','resid':3,'insertion':'','segid':'0'},'CYX')
+        result=specification_receipt([native])
+        self.assertEqual(result,[{'kind':'Spec','resname':'CYS','residue':native.residue,'new_resname':'CYX'}])
+        self.assertIn(b'CYX',canonical(result))
+        self.assertEqual(native.resname,'CYS')
+        self.assertEqual(specification_receipt([]),[])
+        with self.assertRaisesRegex(TypeError,'unsupported preparation'):
+            specification_receipt([object()])
 
     def test_segment_projection_is_not_a_generic_input_rewrite(self):
         raw = atom()
