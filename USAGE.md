@@ -16,8 +16,23 @@ The CLI prints the path of a new `DREAMM-<accession-or-mode>-<suffix>/` director
 
 | Analysis | Start here | Other outputs |
 | --- | --- | --- |
-| M1/M2 | `exports/membrane.csv` lists the final calls. | `exports/DREAMM-results.zip` includes that table, the prepared `structure.pdb`, `view.pml` and the native evidence, including raw classifier labels, feature tables, scaling and residue mappings. Open the PyMOL script from its containing directory. |
+| M1/M2 | `exports/membrane.csv` lists the final calls. | `exports/DREAMM-results.zip` includes that table, the prepared `structure.pdb`, `view.pml` and the native evidence, including raw classifier labels, feature tables, scaling and residue mappings. Open `view.pml` directly in PyMOL. |
 | M3–M5 | Open `attempt/results/DREAMM-ensemble.zip` and read the profile's `results.txt` and `binding-sites.csv` or `.xlsx`. | Reference calls and Conservation, structures for each frame, raw P2Rank output, interface associations, PyMOL scripts and exact frame/pocket memberships in `profile-result.json`. M5 also includes generated coordinates and available generation analyses, including PCA where defined. |
+
+### Open the PyMOL visualizations
+
+Extract the ZIP, then use PyMOL's **File → Run Script** or open the `.pml` file
+with PyMOL. Paths containing spaces are supported; no working-directory change
+is needed. M1/M2 use `view.pml`; ensemble frame scripts are under the profile's
+`visualizations/` directory. Each script includes its unchanged structure and
+pocket-point coordinates, so it can also be moved independently of the data
+folder. Separate PDB files remain available. Highlighting applies only to the
+script's molecular object; ensemble frames have distinct object/selection names.
+
+PyMOL's own Python supplies the standard-library codecs used to load the
+embedded coordinates. No DREAMM runtime, network access or extra PyMOL plugin is
+needed. Use **File → Save Session As** to save an optional `.pse` session after
+opening the script; DREAMM does not require PyMOL on the scientific server.
 
 A top-level `complete.json` marks a completed run. Zero final membrane calls can be a valid result when eligible residues were classified. An ensemble with no qualifying interface pockets has empty site tables and a zero-site summary. Frames without qualifying pockets need no ESSA calculation, and an empty association set needs no clustering. A stage error or interrupted run can leave partial files. A reference with **no eligible classifier rows** raises an analysis error in v1.1.
 

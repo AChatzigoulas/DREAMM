@@ -9,6 +9,7 @@ import zipfile
 
 from .cli import write_private,sync_directory
 from .runtime import relative_path
+from .pymol_export import embedded_script
 from dreamm_m1.capture import _read,_json,_parents
 from dreamm_m1.identity import canonical,digest,require
 from dreamm_m1.inference import residue_rows,verify_membrane_reference
@@ -41,16 +42,16 @@ def verified_files(attempt, *, load):
     return manifest,files
 
 
-def pml_for_calls(adapter,membrane):
+def pml_for_calls(adapter,membrane,pdb):
     residues=residue_rows({'adapter_map':adapter})
     calls,reconstructed=verify_membrane_reference(membrane,residues)
     require(reconstructed==membrane,'EXPORT_INVALID','membrane identities/terminal flags differ')
     selectors=['(chain '+residues[uid][0]+' and resi '+str(residues[uid][1])+')'
                for uid in sorted(calls,key=lambda uid:(residues[uid][0],*residue_label_parts(residues[uid][1])))]
-    return ('# Computational membrane predictions; not experimental binding evidence.\n'
-        'load structure.pdb, dreamm_structure\nhide everything\nshow cartoon, dreamm_structure\n'
-        'color slate, dreamm_structure\nselect dreamm_membrane, '+(' or '.join(selectors) if selectors else 'none')+
-        '\ncolor orange, dreamm_membrane\nshow sticks, dreamm_membrane\nzoom dreamm_structure\n').encode('ascii')
+    selection='dreamm_structure and ('+' or '.join(selectors)+')' if selectors else 'none'
+    return embedded_script([('dreamm_structure',pdb)],['hide everything, dreamm_structure',
+        'show cartoon, dreamm_structure','color slate, dreamm_structure','select dreamm_membrane, '+selection,
+        'color orange, dreamm_membrane','show sticks, dreamm_membrane','zoom dreamm_structure'])
 
 
 def export(args):
@@ -58,11 +59,13 @@ def export(args):
         'scientific/extraction/prepared.pdb','scientific/extraction/adapter_map.json'})
     membrane=files['scientific/prediction/membrane.csv']
     pdb=files['scientific/extraction/prepared.pdb']
-    pml=pml_for_calls(files['scientific/extraction/adapter_map.json'],membrane)
+    pml=pml_for_calls(files['scientific/extraction/adapter_map.json'],membrane,pdb)
     output=Path(args.output).absolute();_parents(output.parent);output.mkdir(mode=0o700)
     friendly={'membrane.csv':membrane,'structure.pdb':pdb,'view.pml':pml,
         'README.txt':b'Computational DREAMM predictions, not experimental binding validation.\n'
-            b'Open view.pml in PyMOL from this directory. Terminal flags remain in membrane.csv.\n'
+            b'Open view.pml directly in PyMOL. Its structure is embedded; no working-directory change is needed.\n'
+            b'The separate structure.pdb is unchanged. Use File > Save Session As for an optional .pse session.\n'
+            b'Terminal flags remain in membrane.csv.\n'
             b'All native scientific evidence is retained under evidence/.\n'}
     payload={**friendly,'evidence/artifacts.json':canonical(manifest)}
     inventory=manifest['files']

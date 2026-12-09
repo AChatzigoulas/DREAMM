@@ -56,7 +56,7 @@ class ExportTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             _,files=self.fixture(Path(temp))
             with self.assertRaises(ValueError):pml_for_calls(files['scientific/extraction/adapter_map.json'],
-                b'chain,resnum,Amino acid,broken_chain\nA,1,A,0\n')
+                b'chain,resnum,Amino acid,broken_chain\nA,1,A,0\n',b'synthetic PDB\n')
 
     def test_manifest_path_traversal_is_rejected(self):
         with tempfile.TemporaryDirectory() as temp:

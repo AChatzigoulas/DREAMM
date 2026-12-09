@@ -73,12 +73,12 @@ scientific acceptance are recorded separately below.
 Installed versions are Python 3.14.10, Temurin Java 21.0.13+9 LTS, Julia
 1.10.13 and P2Rank 2.5.1. The original ProtDCal 470+29 implementation, vendor
 MSMS, MoleculeKit, HH-suite and scientific locks are retained. The current CLI
-has SHA-256 `9a8da10a5b180761adea2506b73b62b342f4331552a231fea0196f1860786dd4`.
-The preceding shared-preparation CLI (`1fe3b05e355bedb24a2885a67bfd20f7df26f09545e671a3b088740a1993a376`),
+has SHA-256 `2eeda0ffdffe82f959a98f1a0d3fd56e9fc355a958854ab14f561c83df8a1e9b`.
+The preceding full-locator CLI (`9a8da10a5b180761adea2506b73b62b342f4331552a231fea0196f1860786dd4`),
 earlier compatibility artifacts and original installation are retained privately.
-The current build corrects full-locator charge mapping and records native
-PDB2PQR atom transformations as described below. The shared `guess_bonds=False`
-policy remains unchanged. Classifier, features, scaling, postprocessing,
+The current build changes PyMOL presentation exports only. The accepted full
+residue mapping, native PDB2PQR transformation accounting and shared
+`guess_bonds=False` policy remain unchanged. Classifier, features, scaling, postprocessing,
 dependencies and scientific-asset pins are unchanged.
 This resource-policy revision changes receipt transport, receipt-aware completion
 checks and remaining-stage deadline accounting; it does not change scientific
@@ -189,6 +189,43 @@ Shared credential-free runtime configuration is worker-readable (0644); each
 job's configuration remains private (0600). A startup-only permission failure
 was corrected before any resumed scientific stage ran; its receipt is retained.
 
+## Portable PyMOL downloads
+
+On 9 December the original GGGS PML failure was reproduced in PyMOL: a relative
+`load structure.pdb` resolved against the application's working directory, and
+a semicolon in a comment produced an additional parser error. The common M1/M2
+exporter and M3–M5 frame exporter now include losslessly compressed PDB/point
+data and load it with `cmd.read_pdbstr` in an ordinary PML Python block.
+Only PyMOL's bundled Python standard library is needed. There are no filesystem
+or network dependencies, so extracted-directory names and spaces do not affect
+loading. Native `embed` commands were not used because some PyMOL releases
+restrict them to `.p1m` files. Membrane/pocket selections, hiding and coloring
+are scoped to their intended objects, with distinct names for ensemble frames.
+ExProSE's existing self-contained PCA pseudoatom drawings are preserved.
+
+Export-only regeneration revised 187 PML files across 21 completed staging
+publications covering all five modes. Original scientific archives and previous
+publications remain unchanged. Only PML, presentation README and corresponding
+ZIP-member checksums change in new downloads; every structure, feature, score,
+prediction and other scientific member is byte-identical. Publication pointers
+were updated atomically with state/attempt/previous-publication fencing;
+authorization, completion timestamps, retention and job states are unchanged.
+No scientific stage ran and no PyMOL dependency was installed on the server.
+
+All 13 focused export tests passed under the existing Linux Python 3.14 runtime.
+Native Windows PyMOL 2.6.0a0 loaded and rendered 1RLW M1, GGGS M2, first/last
+2KS4 M3/M4 frames and empty/positive 1RLW M5 frames from unrelated directories
+with spaces. Loaded coordinates exactly matched direct PDB loading, selections
+were object-scoped, pocket spheres were present, and unrelated objects remained
+untouched. A GGGS PSE saved and reopened with the same structure/highlights.
+Native Linux/macOS PyMOL was unavailable; no native pass is claimed there.
+The PML uses the same path-independent PyMOL API on those systems.
+
+Re-downloading through the existing authenticated URLs returns the revised
+archives. The GGGS PML also loaded when copied alone without `structure.pdb`.
+PSE generation is optional in the user's PyMOL (File > Save Session As), avoiding
+a new server dependency or session-version coupling in ordinary downloads.
+
 ## Full-locator charge correspondence
 
 The 9 December charge-mapping correction preserves the full pre-preparation
@@ -232,7 +269,7 @@ computational predictions, not historical-parity or experimental-validation
 claims. The malformed original jobs were preserved without downstream reruns.
 The native acceptance artifact has SHA-256
 `54bd413038fe703ffbec4a9d3ebbcdd839312c0ae427f113ea07444422a0a3cf`.
-The final reproducible artifact differs only by LF normalization of
+That charge-mapping checkpoint's reproducible artifact differs only by LF normalization of
 `core-sources.json`; every Python module and scientific data byte is identical.
 
 ## Shared preparation policy

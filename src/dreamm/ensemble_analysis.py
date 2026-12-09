@@ -9,6 +9,7 @@ from contextlib import contextmanager
 from itertools import chain
 import json, math, os, resource, time, zipfile
 from pathlib import Path
+from .pymol_export import embedded_script, pdb_data
 
 INPUT=None
 EXPECTED_POCKETS={}
@@ -154,18 +155,28 @@ def generate_visualization(folder, frame, geometry, pockets, profile, accepted):
     (data / points).write_bytes((raw / points).read_bytes())
     (data / name).write_bytes(geometry["file"].read_bytes())
     membrane = geometry["selected"]
-    commands = ["load data/" + name + ", protein", "show cartoon, protein",
-                "load data/" + points + ", points", "hide everything, points"]
+    import re
+    protein='dreamm_'+re.sub(r'[^A-Za-z0-9_]','_',Path(name).stem)
+    point_object=protein+'_points'
+    point_data=pdb_data((raw/points).read_bytes())
+    have_points=any(line.startswith((b'ATOM  ',b'HETATM')) for line in point_data.splitlines())
+    membrane_selection=protein+'_membrane'
+    commands = ['hide everything, '+protein, 'show cartoon, '+protein,'color slate, '+protein]
+    if have_points:commands.append('hide everything, '+point_object)
     if membrane:
-        commands.extend(["select dreamm_membrane, protein and (" + " or ".join("(chain " + key.split("_")[0] + " and resi " + key.split("_")[1] + ")" for key in geometry["selected"]) + ")",
-                         "show sticks, dreamm_membrane"])
+        commands.extend(['select '+membrane_selection+', '+protein+' and (' + " or ".join("(chain " + key.split("_")[0] + " and resi " + key.split("_")[1] + ")" for key in geometry["selected"]) + ")",
+                         'color orange, '+membrane_selection, 'show sticks, '+membrane_selection])
     for pocket in pockets:
         if pocket.rank in accepted:
+            if not have_points:raise ValueError('accepted pocket has no visualization points')
             index = str(pocket.rank)
-            commands.extend(["select dreamm_pocket_" + index + ", points and resi " + index,
-                             "show spheres, dreamm_pocket_" + index])
-    commands.append("zoom protein")
-    (folder / "visualizations" / (name + ".pml")).write_text("\n".join(commands) + "\n", encoding="ascii")
+            selected=protein+'_pocket_'+index
+            commands.extend(['select '+selected+', '+point_object+' and resi '+index,
+                             'show spheres, '+selected])
+    commands.append('zoom '+protein+', 4')
+    loads=[(protein,geometry['file'].read_bytes())]
+    if have_points:loads.append((point_object,point_data))
+    (folder / 'visualizations' / (name+'.pml')).write_bytes(embedded_script(loads,commands))
 
 def evaluate(profile, frames, geometries, ref, essa_cache, spans, target):
     import numpy as np
