@@ -333,6 +333,11 @@ def charge_correspondence(before, rows, bindings):
             require(uid is None or atom is not None and atom.locator == locator
                     and atom.residue.source_resname == resname,
                     "CHARGE_MAPPING_UNPROVEN", "serialized atom has no matching input residue binding")
+            # Native optimizers may replace heavy-atom objects. Correspondence
+            # is their unique chemical role in this proven residue, not object
+            # lifetime. Rebuilt hydrogens keep the existing removal accounting.
+            if atom is None and not re.fullmatch(r"[0-9]*H[A-Za-z0-9]*", row["atom_name"]):
+                atom = index.get((locator, resname, row["atom_name"]))
         else:
             atom = index.get((locator, resname, row["atom_name"]))
         if atom is not None:

@@ -32,6 +32,33 @@ def bind(before, raw, metadata=None):
 
 
 class ChargeSegmentTests(unittest.TestCase):
+    def test_native_replaced_heavy_atoms_use_full_chemical_identity(self):
+        before=parsed(atom(chain='A',number=17,insertion='B',segment='X'),
+                      atom(2,chain='B',number=17,insertion='B',segment='Y'))
+        metadata=[dict(serial=str(i),chain=c,segment=s,name='CA',resnum='17',insertion='B',input_atom_uid=None)
+                  for i,c,s in ((1,'A','X'),(2,'B','Y'))]
+        result=bind(before,pqr(number=17,insertion='B')+pqr(2,number=17,insertion='B'),metadata)
+        self.assertFalse(result['missing_input_atom_uids'])
+        self.assertEqual([r['preparation_atom_uid'] for r in result['rows']],[a.uid for a in before.atoms])
+        self.assertTrue(all(r['serializer_input_atom_uid'] is None for r in result['rows']))
+
+    def test_missing_heavy_chemical_identity_is_still_missing(self):
+        before=parsed(atom(segment='S'))
+        metadata=[dict(serial='1',chain='A',segment='S',name='N',resnum='1',insertion='',input_atom_uid=None)]
+        result=bind(before,pqr(name='N'),metadata)
+        self.assertEqual(result['missing_input_atom_uids'],[before.atoms[0].uid])
+
+    def test_rebuilt_same_name_hydrogen_is_not_claimed_as_surviving_input(self):
+        before=parsed(atom(segment='S'),atom(2,name='HT1',segment='S'))
+        metadata=[dict(serial=str(i),chain='A',segment='S',name=name,resnum='1',insertion='',
+                       input_atom_uid=before.atoms[0].uid if i==1 else None) for i,name in ((1,'CA'),(2,'HT1'))]
+        change={'input_atom_uid':before.atoms[1].uid,'input_atom_name':'HT1','locator':vars(before.atoms[1].locator),
+                'declared_element':'H','operation':'pdb2pqr-propka-remove_hydrogens'}
+        ledger={'schema':'dreamm-pqr-serializer/2','input_sha256':before.sha256,'atoms':metadata,'removed_input_hydrogens':[change]}
+        result=bind(before,pqr()+pqr(2,name='HT1'),ledger)
+        self.assertFalse(result['missing_input_atom_uids'])
+        self.assertIsNone(result['rows'][1]['preparation_atom_uid'])
+
     def test_empty_and_nonempty_segments_and_absent_chain(self):
         for segment in ('','A','SEG2'):
             for chain in (None,'A'):
@@ -124,12 +151,12 @@ class ChargeSegmentTests(unittest.TestCase):
         self.assertEqual([r['preparation_atom_uid'] for r in result['rows']],[a.uid for a in before.atoms])
         self.assertFalse(result['missing_input_atom_uids'])
 
-    def test_unproven_new_atom_does_not_claim_same_named_input_atom(self):
+    def test_replaced_heavy_object_preserves_unique_chemical_correspondence(self):
         before=parsed(atom(segment='S'))
         metadata=[dict(serial='1',chain='A',segment='S',name='CA',resnum='1',insertion='',input_atom_uid=None)]
         result=bind(before,pqr(),metadata)
-        self.assertIsNone(result['rows'][0]['preparation_atom_uid'])
-        self.assertEqual(result['missing_input_atom_uids'],[before.atoms[0].uid])
+        self.assertEqual(result['rows'][0]['preparation_atom_uid'],before.atoms[0].uid)
+        self.assertFalse(result['missing_input_atom_uids'])
 
     def test_conflicting_input_ancestry_and_duplicate_use_rejected(self):
         before=parsed(atom(segment='S'),atom(2,number=2,segment='S'))
