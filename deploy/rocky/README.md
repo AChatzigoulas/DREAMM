@@ -193,11 +193,12 @@ was corrected before any resumed scientific stage ran; its receipt is retained.
 
 The 9 December presentation-only update makes Classic the default, with
 `https://83.212.81.125/?ui=classic` and
-`https://83.212.81.125/?ui=modern` as explicit entry points. Both remain behind
-the existing Apache staging password gate. No DNS or public cutover change is
-made. Modern additionally requires Apache-authenticated `REMOTE_USER` (or the
-loopback-only local preview); removing the staging gate does not grant anonymous
-Modern access through a query parameter or a remembered session preference.
+`https://83.212.81.125/?ui=modern` as explicit entry points. Classic is now public;
+Modern and administrative endpoints retain Apache password protection. Private
+jobs still require their session capability or recovery key. Only the two pinned
+renderer scripts have anonymous CORS; they are compressed and need no cached
+Basic credentials. The renderer SDK URL includes its content fingerprint. No
+DNS, scientific-runtime, worker-resource or TLS-renewal setting changes.
 
 The subsequent interaction audit removed the Classic development-switch link
 and the shared session presentation preference after reproducing both leaks in

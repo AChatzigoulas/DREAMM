@@ -10,9 +10,8 @@ $pin = json_decode(file_get_contents(__DIR__ . '/../config/molstar-lock.json'), 
 $assets = __DIR__ . '/../public/assets/';
 $vendorScript = $pin['files']['molstar.js']['sri'];
 $frameScript = 'sha384-' . base64_encode(hash_file('sha384', $assets . 'viewer-frame.js', true));
-// An opaque sandbox needs credentialed CORS for these immutable scripts when
-// Apache's staging gate is active. Open/preview deployments remain anonymous.
-$scriptCredentials = isset($_SERVER['REMOTE_USER']) && $_SERVER['REMOTE_USER'] !== '' ? 'use-credentials' : 'anonymous';
+// Only public, integrity-pinned scripts enter the opaque renderer. Protected
+// molecular data is supplied by its authorized parent, never by asset cookies.
 $vendorCss = file_get_contents($assets . 'molstar-5.13.0/molstar.css');
 $css = $vendorCss . "\n" . file_get_contents($assets . 'viewer-frame.css');
 if (!hash_equals($pin['files']['molstar.css']['sha256'], hash('sha256', $vendorCss))
@@ -32,8 +31,8 @@ header("Content-Security-Policy: sandbox allow-scripts; default-src 'none'; scri
 <meta name="dreamm-channel" content="<?= $channel ?>">
 <title>DREAMM molecule viewer</title>
 <style nonce="<?= $nonce ?>"><?= $css ?></style>
-<script src="/assets/molstar-5.13.0/molstar.js" crossorigin="<?= $scriptCredentials ?>" integrity="<?= htmlspecialchars($vendorScript, ENT_QUOTES) ?>" defer></script>
-<script src="/assets/viewer-frame.js?v=<?= substr(hash_file('sha256', $assets . 'viewer-frame.js'), 0, 16) ?>" crossorigin="<?= $scriptCredentials ?>" integrity="<?= htmlspecialchars($frameScript, ENT_QUOTES) ?>" defer></script>
+<script src="/assets/molstar-5.13.0/molstar.js?v=<?= substr($pin['files']['molstar.js']['sha256'], 0, 16) ?>" crossorigin="anonymous" integrity="<?= htmlspecialchars($vendorScript, ENT_QUOTES) ?>" defer></script>
+<script src="/assets/viewer-frame.js?v=<?= substr(hash_file('sha256', $assets . 'viewer-frame.js'), 0, 16) ?>" crossorigin="anonymous" integrity="<?= htmlspecialchars($frameScript, ENT_QUOTES) ?>" defer></script>
 </head>
 <body><div id="molecule"></div></body>
 </html>
