@@ -46,6 +46,7 @@ class Contract(unittest.TestCase):
         spec={'mode':'M1','structure_id':'1RLW','auth_chains':['A']}
         first=self.submit(spec)
         self.assertEqual(self.submit(spec),first)
+        self.assertEqual(self.submit({**spec,'original_filename':'renamed.pdb'}),first)
         self.assertEqual(self.submit({**spec,'structure_id':'1PGA'}),{'error':'conflict'})
         self.assertEqual(self.status(first['id'],'c'*64),{'error':'not_found'})
         self.assertEqual(self.status(first['id'])['job']['queue_position'],1)
@@ -60,6 +61,24 @@ class Contract(unittest.TestCase):
             self.submit(spec,'c'*64)
         with self.assertRaises(ValueError):
             self.submit({**spec,'upload_id':'../source'})
+
+    def test_filename_is_optional_private_display_metadata(self):
+        sha='d'*64;upload=hmac.new(self.cap.encode(),sha.encode(),hashlib.sha256).hexdigest()[:32]
+        spec={'mode':'M2','upload_id':upload,'source_sha256':sha,'source_model_count':1,'original_filename':'protein <A & B>.pdb'}
+        first=self.submit(spec)
+        self.assertEqual(self.submit(spec),first)
+        self.assertEqual(self.status(first['id'])['job']['original_filename'],spec['original_filename'])
+        self.assertEqual(self.status(first['id'],'c'*64),{'error':'not_found'})
+        for bad in ('../protein.pdb','C:\\private.pdb','bad\nname.pdb','x'*101,'\ud800'):
+            with self.assertRaises(ValueError):c.validate({**spec,'original_filename':bad})
+
+    def test_failure_messages_are_fixed_and_never_return_log_paths(self):
+        folder=c.STATE/'private-job';path=folder/'output/reference-attempt/worker.stderr';path.parent.mkdir(parents=True)
+        path.write_text('Traceback: /private/scientific/file\nM1Error: CHARGE_MAPPING_UNPROVEN: private details\n')
+        message=c.preparation_failure(folder)
+        self.assertIn('Charge calculation',message)
+        self.assertNotIn('/private',message)
+        self.assertNotIn('Traceback',message)
 
     def test_five_mode_boundaries_and_no_command_or_path_injection(self):
         for mode in ('M1','M3','M5'):

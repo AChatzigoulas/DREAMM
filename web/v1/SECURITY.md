@@ -15,3 +15,11 @@
 - The `dreamm-molecule/2` protocol binds each renderer boot to a fresh 128-bit nonce and each render to a fresh reply port. The parent accepts the ready message only from its actual opaque child, with the exact boot nonce and message keys. Render replies must match protocol, boot nonce, request nonce, sequence, frame ID and digest. Surface/reset switches are booleans; residue selections are bounded, ordered subsets of the verified atom inventory. Older completions cannot update the current view. The parent closes ports and the frame revokes each Blob URL. Loading/rendering failures offer a fresh renderer retry; only a WebGL initialization failure displays a projection of the same verified frame. A frame or mapping verification failure suppresses visualization and retains tables/exports.
 - Table-to-viewer residue selection requires a unique match to the published chain, residue number/insertion and amino-acid identity. Missing or ambiguous identities receive no inferred selection. The authorized analysis-documentation download follows the same successful-publication and session-capability checks as results; it reveals no private paths or credentials and does not change scientific artifacts.
 - Before Rocky exposure, verify this behavior through HTTPS, Apache and the dedicated FPM pool with SELinux enforcing. Keep the immutable artifact root read-only to PHP, protect publication paths and stage-only assets, and keep the session directory private to the pool UID. Test authenticated and cross-session delivery against a real coordinator publication. The local AF_UNIX test uses a fake peer and does not establish Rocky worker admission or deployment security.
+
+- Original filenames are optional, bounded UTF-8 display metadata in the private
+  queue specification, never executable arguments or storage paths. Status and
+  recovery expose them only to the authorized job session; output is escaped.
+- Approved manual/video resources allow inline GET/HEAD and single byte ranges
+  after the same complete file-integrity check. Other result downloads retain
+  attachment delivery and session authorization. Main CSP adds only same-origin
+  media; the opaque molecular renderer and its message protocol are unchanged.

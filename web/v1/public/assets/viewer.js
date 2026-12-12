@@ -23,6 +23,8 @@ async function startMolecularViewer(panel) {
   const byId = new Map();
   const frames = new Map();
   const sites = new Map();
+  const selectedMembrane = new Set();
+  const residueKey = item => JSON.stringify([item.chain, item.residue, item.insertion, item.amino_acid]);
   let rendererReady, rendererChannel, frame, rawFrame, site, pocket, residue, atomic = false;
   let serial = 0, drawing = Promise.resolve(), resetCamera = false;
   let rendererSequence = 0;
@@ -165,12 +167,15 @@ async function startMolecularViewer(panel) {
   }
 
   function highlights(model, selected) {
-    const associated = uniq(selected.flatMap(row => row.interface_uids)).flatMap(uid => model.residues.get(uid).atoms);
+    const associated = uniq(selected.flatMap(row => row.interface_uids))
+      .filter(uid => selectedMembrane.has(residueKey(model.residues.get(uid))))
+      .flatMap(uid => model.residues.get(uid).atoms);
     const interfaceSet = new Set(associated);
     const pocketAtoms = uniq(selected.flatMap(row => row.atoms)).filter(id => !interfaceSet.has(id));
     const pocketSet = new Set(pocketAtoms);
     return {
-      reference: uniq([...model.residues.values()].flatMap(row => row.atoms)).filter(id => !interfaceSet.has(id) && !pocketSet.has(id)),
+      reference: uniq([...model.residues.values()].filter(row => selectedMembrane.has(residueKey(row)))
+        .flatMap(row => row.atoms)).filter(id => !interfaceSet.has(id) && !pocketSet.has(id)),
       pocket: pocketAtoms, interface: associated,
     };
   }
@@ -233,6 +238,9 @@ async function startMolecularViewer(panel) {
     for (const button of document.querySelectorAll('[data-select-residue]')) {
       button.setAttribute('aria-pressed', String(button.dataset.selectResidue === residue));
     }
+    for (const input of document.querySelectorAll('[data-membrane-choice]')) {
+      input.checked = selectedMembrane.has(input.dataset.membraneChoice);
+    }
   }
 
   function connectResidueTable() {
@@ -240,14 +248,22 @@ async function startMolecularViewer(panel) {
     if (!table) return;
     const columns = [...table.querySelectorAll('thead th')].map(cell => cell.dataset.column);
     const chain = columns.indexOf('chain'), number = columns.indexOf('resnum'), amino = columns.indexOf('Amino acid');
+    const insertion = columns.indexOf('insertion_code');
     if (chain < 0 || number < 0 || amino < 0) return;
     const reference = byId.values().next().value;
+    for (const item of reference.residues.values()) selectedMembrane.add(residueKey(item));
+    const heading = document.createElement('th'); heading.scope = 'col'; heading.textContent = 'Highlight';
+    table.tHead.rows[0].prepend(heading);
     for (const row of table.tBodies[0].rows) {
       const cells = row.cells;
+      const label = cells[number].textContent.trim() + (insertion >= 0 ? cells[insertion].textContent.trim() : '');
       const matches = [...reference.residues.values()].filter(item => item.chain.trim() === cells[chain].textContent.trim()
-        && `${item.residue}${item.insertion}` === cells[number].textContent.trim()
+        && `${item.residue}${item.insertion}` === label
         && item.amino_acid === cells[amino].textContent.trim());
       if (matches.length !== 1) continue; // Never guess a missing or ambiguous identity.
+      const input = document.createElement('input'); input.type = 'checkbox'; input.checked = true;
+      input.dataset.membraneChoice = residueKey(matches[0]);
+      input.setAttribute('aria-label', `Highlight ${matches[0].amino_acid} ${matches[0].chain || 'blank chain'} ${matches[0].residue}${matches[0].insertion}`);
       const button = document.createElement('button');
       button.type = 'button'; button.className = 'text-button';
       button.dataset.selectResidue = matches[0].uid;
@@ -255,7 +271,26 @@ async function startMolecularViewer(panel) {
       button.setAttribute('aria-label', `Show ${matches[0].amino_acid} ${matches[0].chain || 'blank chain'} ${matches[0].residue}${matches[0].insertion} in structure`);
       button.textContent = cells[number].textContent;
       cells[number].replaceChildren(button);
+      row.insertCell(0).append(input);
     }
+    document.querySelector('[data-predicted-controls]').hidden = false;
+    document.querySelector('[data-select-predicted]').addEventListener('click', () => {
+      for (const item of reference.residues.values()) selectedMembrane.add(residueKey(item));
+      queueDraw();
+    });
+    document.querySelector('[data-deselect-predicted]').addEventListener('click', () => {
+      selectedMembrane.clear(); residue = null; queueDraw();
+    });
+    table.addEventListener('change', event => {
+      const input = event.target.closest('[data-membrane-choice]');
+      if (!input) return;
+      if (input.checked) selectedMembrane.add(input.dataset.membraneChoice);
+      else {
+        selectedMembrane.delete(input.dataset.membraneChoice);
+        if (residue && residueKey(byId.get(frameInput.value).residues.get(residue)) === input.dataset.membraneChoice) residue = null;
+      }
+      queueDraw();
+    });
   }
 
   function fallbackTrace(atoms, sets) {
@@ -406,6 +441,7 @@ async function startMolecularViewer(panel) {
       if (!button) return;
       if (button.dataset.selectResidue) {
         if (!byId.get(frameInput.value).residues.has(button.dataset.selectResidue)) return;
+        selectedMembrane.add(residueKey(byId.get(frameInput.value).residues.get(button.dataset.selectResidue)));
         residue = button.dataset.selectResidue; queueDraw();
       } else if (button.dataset.selectSite) setSite(button.dataset.selectSite);
       else setPocket(button.dataset.selectPocket, button.dataset.pocketFrame);

@@ -23,7 +23,7 @@ function privateDirectory(string $path): string
 function headersForApp(bool $viewer = false): void
 {
     $frames = $viewer ? "; frame-src 'self'" : '';
-    header("Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'$frames");
+    header("Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'$frames");
     header('X-Content-Type-Options: nosniff');
     header('Referrer-Policy: no-referrer');
     header('Permissions-Policy: geolocation=(), camera=(), microphone=()');

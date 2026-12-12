@@ -89,7 +89,7 @@ final class ResultFiles
         return [$item, $stream];
     }
 
-    public function table(string $id): array
+    public function table(string $id, int $limit = 150): array
     {
         $item = $this->items()[$id] ?? [];
         if (($item['bytes'] ?? PHP_INT_MAX) > 8 * 1024 * 1024 || !in_array($item['role'] ?? '', ['membrane', 'pockets', 'sites', 'essa', 'conservation'], true)) {
@@ -107,10 +107,10 @@ final class ResultFiles
             while (($row = fgetcsv($stream, 0, $separator, '"', '')) !== false) {
                 if (count($row) === count($head) && $row !== [null]) {
                     ++$total;
-                    if (count($rows) < 150) $rows[] = $row;
+                    if (count($rows) < $limit) $rows[] = $row;
                 }
             }
-            return ['head' => $head, 'rows' => $rows, 'total_rows' => $total, 'truncated' => $total > 150];
+            return ['head' => $head, 'rows' => $rows, 'total_rows' => $total, 'truncated' => $total > $limit];
         } finally {
             fclose($stream);
         }

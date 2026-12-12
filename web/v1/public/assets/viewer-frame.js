@@ -49,8 +49,19 @@ function representation(type, color, atomic) {
 }
 
 function scene(url, sets, atomic, surface, selection) {
+  const base = representation(atomic ? 'ball_and_stick' : 'cartoon', '#aac1cf', atomic);
+  if (atomic) {
+    // Color the base atoms too: identical opaque overlaid sticks otherwise
+    // compete with the uncolored base representation at the same depth.
+    for (const [kind, atoms] of Object.entries(sets)) {
+      if (atoms.length) base.children.push({ kind: 'color', params: {
+        color: colors[kind], selector: atoms.map(atom_id => ({ atom_id })) } });
+    }
+    if (selection.length) base.children.push({ kind: 'color', params: {
+      color: '#fff06a', selector: selection.map(atom_id => ({ atom_id })) } });
+  }
   const components = [{ kind: 'component', params: { selector: atomic ? 'all' : 'polymer' },
-    children: [representation(atomic ? 'ball_and_stick' : 'cartoon', '#aac1cf', atomic)] }];
+    children: [base] }];
   if (!atomic) {
     for (const selector of ['ligand', 'ion', 'branched']) {
       components.push({ kind: 'component', params: { selector },

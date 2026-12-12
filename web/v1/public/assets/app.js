@@ -14,6 +14,22 @@ for (const input of document.querySelectorAll('[data-upload-limit]')) {
       ? 'Choose a structure file no larger than 100 MB (100,000,000 bytes).' : ''));
 }
 
+for (const input of document.querySelectorAll('input[name="structure_id"]')) {
+  input.addEventListener('input', () => input.setCustomValidity(/[^\x00-\x7F]/.test(input.value)
+    ? 'The PDB ID contains non-English characters. Please switch your keyboard to English and enter the PDB ID again.' : ''));
+}
+
+document.querySelector('[data-copy-job]')?.addEventListener('click', async () => {
+  const field = document.querySelector('[data-job-id]');
+  field.focus(); field.select();
+  try {
+    await navigator.clipboard.writeText(field.value);
+    document.querySelector('[data-copy-status]').textContent = ' Copied';
+  } catch {
+    document.querySelector('[data-copy-status]').textContent = ' Press Ctrl+C or ⌘C to copy.';
+  }
+});
+
 const jobCard = document.querySelector('[data-status]');
 if (jobCard?.dataset.status) {
   const display = (field, value) => {
@@ -38,6 +54,7 @@ if (jobCard?.dataset.status) {
       display('position', String(data.queue_position ?? 'Unavailable'));
       display('elapsed', data.elapsed_seconds === null ? 'Unavailable' : `${data.elapsed_seconds} s`);
       display('failure', data.failure ?? '');
+      jobCard.querySelector('[data-failure-support]').hidden = data.state !== 'failed';
       const warnings = data.warnings.map(text => Object.assign(document.createElement('li'), { textContent: text }));
       jobCard.querySelector('[data-warnings]').replaceChildren(...warnings);
       const results = jobCard.querySelector('[data-results]');

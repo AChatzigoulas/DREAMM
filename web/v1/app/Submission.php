@@ -26,6 +26,15 @@ function field(array $post, string $key): string
     return trim($post[$key]);
 }
 
+function displayFilename(mixed $name): ?string
+{
+    if (!is_string($name) || strlen($name) > 4096 || preg_match('//u', $name) !== 1) return null;
+    $name = basename(str_replace('\\', '/', $name));
+    $name = trim(preg_replace('/[\x00-\x1F\x7F]/u', '', $name));
+    preg_match('/^.{0,100}/us', $name, $match);
+    return ($match[0] ?? '') !== '' ? $match[0] : null;
+}
+
 function pdbModelCount(string $bytes, int $maxModels): int
 {
     if ($bytes === '' || strlen($bytes) > UPLOAD_LIMIT || preg_match('/[^\x09\x0A\x0D\x20-\x7E]/', $bytes)) {
@@ -113,10 +122,15 @@ function submission(string $mode, array $post, array $files, int $maxModels): ar
             throw new InvalidSubmission('The upload could not be read.');
         }
         $spec += uploadInventory(is_string($file['name'] ?? null) ? $file['name'] : '', $raw, $maxModels);
+        $name = displayFilename($file['name'] ?? null);
+        if ($name !== null) $spec['original_filename'] = $name; // Display metadata only, never a storage path.
         $spec['source_sha256'] = hash('sha256', $raw);
         return [$spec, $raw];
     }
     $id = strtoupper(field($post, 'structure_id'));
+    if (preg_match('/[^\x00-\x7F]/', $id)) {
+        throw new InvalidSubmission('The PDB ID contains non-English characters. Please switch your keyboard to English and enter the PDB ID again.');
+    }
     if (!preg_match('/^[1-9][A-Z0-9]{3}$/D', $id)) {
         throw new InvalidSubmission('Enter a four-character PDB ID, such as 1RLW.');
     }

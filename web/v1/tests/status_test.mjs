@@ -12,7 +12,7 @@ for(const mode of ['M1','M2','M3','M4','M5']){
    if(!nodes.has(selector))nodes.set(selector,{textContent:'',replaceChildren(){}});
    return nodes.get(selector);
   }};
-  vm.runInNewContext(source,{document:{querySelector:()=>card,querySelectorAll:()=>[],createElement:()=>({})},
+  vm.runInNewContext(source,{document:{querySelector:s=>s==='[data-status]'?card:null,querySelectorAll:()=>[],createElement:()=>({})},
    window:{location:{replace:url=>navigation.push(url)}},setTimeout:cb=>callbacks.push(cb),AbortSignal:{timeout:()=>({})},
    fetch:async()=>({ok:true,status:200,json:async()=>({mode,state,results_ready:ready,queue_position:null,elapsed_seconds:1,warnings:[]})})});
   await callbacks.shift()();
@@ -22,6 +22,9 @@ for(const mode of ['M1','M2','M3','M4','M5']){
  }
 }
 const input={dataset:{uploadLimit:'100000000'},files:[{size:100000000}],addEventListener(_,cb){this.change=cb;},setCustomValidity(text){this.validity=text;}};
-vm.runInNewContext(source,{document:{querySelector:()=>null,querySelectorAll:()=>[input]}});
+vm.runInNewContext(source,{document:{querySelector:()=>null,querySelectorAll:s=>s==='[data-upload-limit]'?[input]:[]}});
 input.change();assert.equal(input.validity,'');input.files[0].size++;input.change();assert.match(input.validity,/100 MB/);
 console.log('PASS: all five modes redirect only with published results; failures stop polling; frontend accepts 100 MB and rejects +1 byte.');
+const pdb={value:'3ΗΙΖ',addEventListener(_,cb){this.input=cb;},setCustomValidity(text){this.validity=text;}};
+vm.runInNewContext(source,{document:{querySelector:()=>null,querySelectorAll:s=>s==='input[name="structure_id"]'?[pdb]:[]}});
+pdb.input();assert.match(pdb.validity,/non-English/);pdb.value='3HIZ';pdb.input();assert.equal(pdb.validity,'');

@@ -30,6 +30,39 @@ thread; a failed branch cancels its sibling's external tool, and each tool keeps
 its original deadline and inherited worker containment. No new timing system
 or worker-resource policy is introduced.
 
+Phase 2 installs the IP virtual host from `apache-public.conf` as
+`/etc/httpd/conf.d/00-dreamm-public.conf`, before `dreamm-domain.conf`. This
+makes the IP certificate the default for clients without DNS SNI while the
+named host continues to serve the domain certificate. Both trusted HTTPS
+origins, HTTP redirection and the ACME exception were checked without issuing
+certificates or changing renewal policy.
+
+Classic now provides fixed, sanitized failure explanations with the support
+email and copyable Job ID; distinct non-English PDB-ID guidance; predicted
+residue checkboxes with Select All / Deselect All; and persistent colors in
+atomic detail. New M2/M4 submissions keep a bounded original filename only as
+private display metadata (including recovery and tab titles). It is never a
+scientific path and does not change submission idempotency. Older jobs whose
+original filename was not retained continue to show a generic upload label.
+The file called `6OR3.cif` in the Phase 1 case contains **PDB 6OR2 (MmpL3)**;
+its accepted 732-residue scientific result was not changed.
+
+The manual and tutorial keep `/manual.pdf` and `/DREAMM_subbed.mp4`, now inline,
+with native PDF/video viewing and single byte-range support. Replace approved
+assets from an administrative shell without editing PHP or typing checksums:
+
+```bash
+sudo python3 /opt/dreamm/deploy/rocky/stage_resource.py manual /path/new-manual.pdf
+sudo python3 /opt/dreamm/deploy/rocky/stage_resource.py video /path/new-tutorial.mp4
+sudo restorecon -R /extra/dreamm/web-data/resources
+```
+
+The helper streams a versioned file and atomically updates the existing resource
+manifest, leaving the previous asset available for administrative rollback.
+Scientific ZIPs and private job artifacts retain their authorization and attachment
+behavior. No scientific runtime, worker budget, retention or analytics changes
+are part of Phase 2.
+
 Native M2 qualification exposed one remaining namespace assumption in
 `src/dreamm/charge_stage.py`. The deployment branch locates the charge packages
 from the already verified `charge/bin/python3.14` interpreter instead of

@@ -86,6 +86,9 @@ function cleanStatus(array $job): array
     $created = is_int($job['created_at'] ?? null) ? $job['created_at'] : null;
     $end = in_array($state, ['queued', 'running'], true) ? time() : ($job['finished_at'] ?? null);
     $failure = $state === 'failed' && is_string($job['failure'] ?? null) ? substr($job['failure'], 0, 300) : null;
+    if ($state === 'failed' && ($failure === null || $failure === 'Scientific worker failed; private stage logs and checkpoints retained')) {
+        $failure = 'The calculation could not complete. Please contact support with the Job ID.';
+    }
     if ($failure !== null && (strpbrk($failure, "\r\n") !== false
         || str_contains($failure, 'Traceback')
         || preg_match('~(?:^|[\s\x22\x27(])/(?:[^\s]+)|[A-Za-z]:[\\\\/]~', $failure))) {
@@ -93,6 +96,8 @@ function cleanStatus(array $job): array
     }
     return ['id' => $job['id'], 'mode' => $job['mode'], 'state' => $state,
         'structure_id' => is_string($job['structure_id'] ?? null) ? $job['structure_id'] : null,
+        'original_filename' => in_array($job['mode'], ['M2', 'M4'], true)
+            ? displayFilename($job['original_filename'] ?? null) : null,
         'elapsed_seconds' => is_int($end) && $created !== null ? max(0, $end - $created) : null,
         'stage' => is_string($job['stage'] ?? null) ? substr($job['stage'], 0, 160) : null,
         'admission' => $state === 'queued' && is_array($job['admission'] ?? null)
@@ -106,7 +111,12 @@ function cleanStatus(array $job): array
         'failure' => $failure];
 }
 
-function deliver(ResultFiles $files, string $id, bool $view): void
+function jobLabel(array $job): string
+{
+    return $job['structure_id'] ?? $job['original_filename'] ?? 'Uploaded structure';
+}
+
+function deliver(ResultFiles $files, string $id, bool $view, bool $media = false): void
 {
     [$item, $stream] = $files->open($id);
     $type = strtolower(pathinfo($item['name'], PATHINFO_EXTENSION));
@@ -115,9 +125,35 @@ function deliver(ResultFiles $files, string $id, bool $view): void
         throw new HttpError(404, 'Structure preview unavailable.');
     }
     header('Content-Type: ' . ($view ? 'text/plain; charset=us-ascii' : ResultFiles::TYPES[$type]));
-    header('Content-Length: ' . $item['bytes']);
-    header('Content-Disposition: ' . ($view ? 'inline' : 'attachment') . '; filename="' . $item['name'] . '"');
-    fpassthru($stream);
+    header('Content-Disposition: ' . ($view || $media ? 'inline' : 'attachment') . '; filename="' . $item['name'] . '"');
+    $start = 0; $length = $item['bytes'];
+    if ($media) {
+        $etag = '"' . $item['sha256'] . '"';
+        header('Accept-Ranges: bytes'); header('ETag: ' . $etag);
+        $range = $_SERVER['HTTP_RANGE'] ?? '';
+        if ($range !== '' && (!isset($_SERVER['HTTP_IF_RANGE']) || $_SERVER['HTTP_IF_RANGE'] === $etag)) {
+            if (!preg_match('/^bytes=(\d{0,19})-(\d{0,19})$/D', $range, $parts)
+                || ($parts[1] === '' && $parts[2] === '') || $length === 0) {
+                fclose($stream); http_response_code(416); header('Content-Range: bytes */' . $item['bytes']); header('Content-Length: 0'); return;
+            }
+            $start = $parts[1] === '' ? max(0, $length - (int) $parts[2]) : (int) $parts[1];
+            $end = $parts[1] === '' || $parts[2] === '' ? $length - 1 : min($length - 1, (int) $parts[2]);
+            if ($start > $end || $start >= $length) {
+                fclose($stream); http_response_code(416); header('Content-Range: bytes */' . $item['bytes']); header('Content-Length: 0'); return;
+            }
+            $length = $end - $start + 1;
+            http_response_code(206); header('Content-Range: bytes ' . $start . '-' . $end . '/' . $item['bytes']);
+            fseek($stream, $start);
+        }
+    }
+    header('Content-Length: ' . $length);
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'HEAD') {
+        while ($length > 0 && !feof($stream)) {
+            $bytes = fread($stream, min(1048576, $length));
+            if ($bytes === false || $bytes === '') break;
+            echo $bytes; $length -= strlen($bytes);
+        }
+    }
     fclose($stream);
 }
 
@@ -220,7 +256,9 @@ function dispatch(JobQueue $queue, string $root, bool $preview, int $maxModels):
         redirect('/jobs/' . $parts[0]);
         return;
     }
-    if ($method !== 'GET') {
+    $resource = ['/download_datasets.php' => 'datasets', '/manual.pdf' => 'manual', '/DREAMM_subbed.mp4' => 'video',
+        '/PMP_modulators.pdf' => 'compounds'];
+    if ($method !== 'GET' && !($method === 'HEAD' && isset($resource[$path]))) {
         header('Allow: GET, POST');
         throw new HttpError(405, 'This method is unavailable here.');
     }
@@ -240,14 +278,13 @@ function dispatch(JobQueue $queue, string $root, bool $preview, int $maxModels):
         render('resources', ['preview' => $preview, 'title' => 'Resources']);
         return;
     }
-    $resource = ['/download_datasets.php' => 'datasets', '/manual.pdf' => 'manual', '/DREAMM_subbed.mp4' => 'video',
-        '/PMP_modulators.pdf' => 'compounds'];
     if (isset($resource[$path])) {
         if (!is_dir($root . '/resources')) {
             throw new HttpError(404, 'This resource has not been staged in this environment.');
         }
         session_write_close();
-        deliver(new ResultFiles(privateDirectory($root . '/resources')), $resource[$path], false);
+        deliver(new ResultFiles(privateDirectory($root . '/resources')), $resource[$path], false,
+            in_array($resource[$path], ['manual', 'video'], true));
         return;
     }
     if (preg_match('~^/(?:queued[23]?|waiting[23]?|downloads2?|download_results)\.php$~D', $path)) {
@@ -283,7 +320,8 @@ function dispatch(JobQueue $queue, string $root, bool $preview, int $maxModels):
         return;
     }
     if ($section === '') {
-        render('status', ['job' => $status, 'preview' => $preview, 'key' => $id . '.' . $token, 'title' => 'Job status']);
+        render('status', ['job' => $status, 'preview' => $preview, 'key' => $id . '.' . $token,
+            'title' => 'Job status — ' . jobLabel($status)]);
         return;
     }
     if ($status['state'] !== 'succeeded') {
@@ -295,7 +333,8 @@ function dispatch(JobQueue $queue, string $root, bool $preview, int $maxModels):
         if ($molecularViewer) {
             headersForApp(true);
         }
-        render('results', ['job' => $status, 'files' => $files, 'preview' => $preview, 'title' => 'Scientific results',
+        render('results', ['job' => $status, 'files' => $files, 'preview' => $preview,
+            'title' => (in_array($status['mode'], ['M1', 'M2'], true) ? 'Membrane-penetrating residues' : 'Membrane-interface pockets') . ' — ' . jobLabel($status),
             'molecularViewer' => $molecularViewer]);
     } elseif ($section === 'analysis') {
         $summary = $files->summary();

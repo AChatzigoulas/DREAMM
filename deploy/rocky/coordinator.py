@@ -111,11 +111,17 @@ def validate(spec):
     upload=spec['mode'] in ('M2','M4')
     allowed={'mode','upload_id','source_sha256','source_model_count'} if upload else {'mode','structure_id','auth_chains'}
     if upload and 'source_format' in spec:allowed.add('source_format')
+    if upload and 'original_filename' in spec:allowed.add('original_filename')
     if spec['mode']=='M5':
         allowed.add('n_additional')
     if set(spec)!=allowed:
         raise ValueError('invalid input fields')
     if upload:
+        name=spec.get('original_filename')
+        if name is not None and (not isinstance(name,str) or not 1<=len(name)<=100
+                or any(c in name for c in ('/','\\')) or any(ord(c)<32 or ord(c)==127 for c in name)):
+            raise ValueError('invalid display filename')
+        if name is not None:name.encode('utf-8')
         if not isinstance(spec['upload_id'],str) or not ID.fullmatch(spec['upload_id']):
             raise ValueError('invalid upload')
         if not isinstance(spec['source_sha256'],str) or not TOKEN.fullmatch(spec['source_sha256']):
@@ -158,7 +164,9 @@ def request(body):
             db.execute('BEGIN IMMEDIATE')
             old=db.execute('SELECT id,spec FROM jobs WHERE capability=? AND request=?',(access,key)).fetchone()
             if old:
-                return {'error':'conflict'} if old['spec']!=spec else {'id':old['id']}
+                previous,current=json.loads(old['spec']),json.loads(spec)
+                previous.pop('original_filename',None);current.pop('original_filename',None)
+                return {'error':'conflict'} if previous!=current else {'id':old['id']}
             if db.execute("SELECT count(*) FROM jobs WHERE state IN ('queued','running')").fetchone()[0]>=100:
                 return {'error':'queue_full'}
             job=secrets.token_hex(16)
@@ -178,14 +186,18 @@ def request(body):
                             (row['id'],)).fetchone()[0] if row['state']=='queued' else None
         running=db.execute("SELECT count(*) FROM jobs WHERE state='running'").fetchone()[0]
     admission=admission_details(row['id'],running=running) if row['state']=='queued' else None
+    failure=row['failure']
+    if row['state']=='failed' and failure=='Scientific worker failed; private stage logs and checkpoints retained':
+        failure=upload_failure(JOBS/row['id']) or preparation_failure(JOBS/row['id']) or failure
     if admission and admission['code']=='ready' and position>1:
         admission={'code':'queue_wait','message':'Queued — waiting for earlier submissions.'}
     return {'job':{'id':row['id'],'mode':spec['mode'],'structure_id':spec.get('structure_id'),
+                   'original_filename':spec.get('original_filename'),
                    'state':row['state'],'created_at':row['created'],'started_at':row['started'],
                    'finished_at':row['finished'],'stage':row['stage'] if row['state']=='running' else admission['message'] if admission else None,
                    'admission':admission,
                    'queue_position':position,'publication':row['publication'],'warnings':[],
-                   'failure':row['failure']}}
+                   'failure':failure}}
 
 
 def systemctl(*args, check=True):
@@ -499,19 +511,28 @@ def upload_failure(directory):
 
 
 def preparation_failure(directory):
-    """Recognize a specific input-bonding diagnostic; never publish raw logs."""
+    """Translate known diagnostics to fixed public messages; never publish logs."""
     for attempt in ('attempt','reference-attempt'):
-        path=directory/'output'/attempt/'failed-artifacts/scientific/preparation.stderr'
-        try:
-            if not path.resolve(strict=True).is_relative_to(directory.resolve()):continue
-            fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW)
-        except FileNotFoundError:continue
-        with os.fdopen(fd,'rb') as stream:
-            info=os.fstat(stream.fileno())
-            if not stat.S_ISREG(info.st_mode) or info.st_nlink!=1 or info.st_size>1024**2:continue
-            raw=stream.read(1024**2+1)
-        if b'RuntimeError: Found an unrecognized bond between ' in raw:
-            return 'Structure preparation could not resolve the input bonding. Check element annotations, connectivity and geometry, then upload a corrected structure.'
+        for suffix in ('failed-artifacts/scientific/preparation.stderr','worker.stderr'):
+            path=directory/'output'/attempt/suffix
+            try:
+                if not path.resolve(strict=True).is_relative_to(directory.resolve()):continue
+                fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW)
+            except FileNotFoundError:continue
+            with os.fdopen(fd,'rb') as stream:
+                info=os.fstat(stream.fileno())
+                if not stat.S_ISREG(info.st_mode) or info.st_nlink!=1 or info.st_size>1024**2:continue
+                raw=stream.read(1024**2+1)
+            messages={
+                b'RuntimeError: Found an unrecognized bond between ': 'Structure preparation could not resolve the bonding. Check element annotations, connectivity and geometry, or contact support.',
+                b'CHARGE_MAPPING_UNPROVEN:': 'Charge calculation could not be matched reliably to the structure residues. Please contact support with the Job ID.',
+                b'PREPARATION_MAPPING_UNPROVEN:': 'Prepared residues could not be matched reliably to the input structure. Check chain and residue identifiers, or contact support.',
+                b'WclqError: ambiguous alternate conformations': 'The structure contains unresolved alternate conformations. Select one conformation before uploading, or contact support.',
+                b'WclqError: duplicate atom identity': 'The structure contains duplicate atom identities. Check alternate conformations and atom records, or contact support.',
+                b'subprocess.TimeoutExpired:': 'A scientific stage reached its execution time limit. Please contact support with the Job ID.',
+            }
+            for signature,message in messages.items():
+                if signature in raw:return message
     return None
 
 

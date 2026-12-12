@@ -111,7 +111,11 @@ final class PreviewQueue implements JobQueue
         $query = $this->db->prepare('SELECT id,spec FROM preview WHERE access_hash=? AND request_hash=?');
         $query->execute([$access, $key]);
         $row = $query->fetch(PDO::FETCH_ASSOC);
-        if (!$row || $row['spec'] !== $body) {
+        $previous = $row ? json_decode($row['spec'], true, 16, JSON_THROW_ON_ERROR) : [];
+        $current = $spec;
+        unset($previous['original_filename'], $current['original_filename']);
+        ksort($previous); ksort($current);
+        if (!$row || $previous !== $current) {
             throw new QueueConflict();
         }
         return $row['id'];
@@ -127,6 +131,7 @@ final class PreviewQueue implements JobQueue
         }
         $spec = json_decode($row['spec'], true, 16, JSON_THROW_ON_ERROR);
         return ['id' => $id, 'mode' => $spec['mode'], 'structure_id' => $spec['structure_id'] ?? null,
+            'original_filename' => $spec['original_filename'] ?? null,
             'state' => $row['state'], 'created_at' => (int) $row['created'],
             'finished_at' => $row['sample'] === null ? null : (int) $row['created'],
             'stage' => null, 'queue_position' => null, 'sample' => $row['sample'],

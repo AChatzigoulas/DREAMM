@@ -41,4 +41,9 @@ for (const event of [
 assert.equal(replies.length, 0);
 await listeners.message({ isTrusted: true, source: parent, origin, ports: [port], data: make({ channel: '0'.repeat(32) }) });
 assert.equal(replies.pop().status, 'rejected');
+const atomicScene=vm.runInContext("scene('blob:test', {reference:[1],pocket:[2],interface:[]}, true, false, [])",context);
+const base=atomicScene.root.children[1].children[0].children[0].children[0].children[0];
+assert.equal(base.params.type,'ball_and_stick');
+assert(base.children.some(c=>c.kind==='color'&&c.params.color==='#ecac53'&&c.params.selector?.[0].atom_id===1));
+assert(base.children.some(c=>c.kind==='color'&&c.params.color==='#55d5d0'&&c.params.selector?.[0].atom_id===2));
 console.log('PASS: valid envelope; 20 invalid envelopes; replay/digest identity; three unexpected senders; rejected wrong channel');

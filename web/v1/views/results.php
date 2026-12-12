@@ -9,7 +9,7 @@ $structures = array_filter($files->items(), static fn (array $item): bool => ($i
 $referenceKey = null; $referenceTable = null; $siteCount = null;
 foreach ($files->items() as $key => $item) {
     if (($item['role'] ?? '') === 'membrane' && $referenceKey === null) {
-        $referenceKey = $key; $referenceTable = $files->table($key);
+        $referenceKey = $key; $referenceTable = $files->table($key, 10000);
     }
     if (($item['role'] ?? '') === 'sites') {
         $siteTable = $files->table($key);
@@ -18,7 +18,7 @@ foreach ($files->items() as $key => $item) {
 }
 ?>
 <div class="page-head">
-  <h1><?= $ensemble ? 'Membrane-interface pockets' : 'Membrane-penetrating residues' ?><?= $job['structure_id'] === null ? '' : ' · ' . escape($job['structure_id']) ?></h1>
+  <h1><?= $ensemble ? 'Membrane-interface pockets' : 'Membrane-penetrating residues' ?> — <?= escape(jobLabel($job)) ?></h1>
   <?php if ($referenceTable): ?><p class="result-count"><strong><?= escape($referenceTable['total_rows']) ?></strong> predicted membrane-penetrating <?= $referenceTable['total_rows'] === 1 ? 'residue' : 'residues' ?></p><?php endif; ?>
   <?php if ($ensemble): ?><p class="muted"><?= count($structures) ?> analyzed <?= count($structures) === 1 ? 'conformation' : 'conformations' ?><?= $siteCount === null ? '' : ' · ' . escape($siteCount) . ' predicted interface ' . ($siteCount === 1 ? 'site' : 'sites') ?>. Membrane residues are predicted on the reference structure.</p><?php endif; ?>
   <p><a href="<?= escape(appUrl($base)) ?>">Back to job status</a> · <a href="<?= escape(appUrl('/')) ?>">New analysis</a></p>
@@ -59,7 +59,8 @@ foreach ($files->items() as $key => $item) {
   </section>
   <?php if ($referenceKey !== null): $key = $referenceKey; $item = $files->items()[$key]; $table = $referenceTable; ?>
   <section class="card data-card residue-card" data-membrane-table>
-    <h2>Predicted residues</h2><p class="help">Select a residue to identify and focus it in the structure.</p>
+    <h2>Predicted residues</h2><p class="help">Use checkboxes to choose highlighted residues. Select a residue number to identify and focus it in the structure.</p>
+    <div class="actions" data-predicted-controls hidden><button class="secondary" type="button" data-select-predicted>Select All</button><button class="secondary" type="button" data-deselect-predicted>Deselect All</button></div>
     <?php require __DIR__ . '/result-table.php'; ?>
     <p class="help">Terminal/gap flags mark residues near a chain end or missing segment and warrant additional caution.</p>
   </section>

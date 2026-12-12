@@ -105,3 +105,18 @@ Publish an optional `viewer-map` artifact with role `viewer-map` and schema `dre
 Rocky serves the frontend over HTTPS for browser SHA-256. Classic is public; explicit Modern requests and administration retain Apache password protection. The [Apache include](../../deploy/rocky/apache-application.conf) gives only the two SRI-pinned renderer scripts anonymous CORS and compression. They load without cached credentials or third-party cookies. Result, viewer-map, structure and attachment responses remain session-authorized without CORS grants. The parent CSP, opaque renderer sandbox and private session storage remain enforced.
 
 Historical unauthenticated bookmarks do not authorize new jobs. The manual, video, datasets and compound references use fixed legacy URLs and require separately staged approved files under `resources/`, with the same manifest format. The scientific worker, predictor, queue and checkpoint code remain outside this application tree.
+
+
+Classic usability: membrane-table checkboxes control all, one, several or no
+predicted-residue highlights in cartoon and atomic detail. Residue-number clicks
+still focus the structure; ensemble controls retain the verified frame/pocket
+mapping. Failed jobs provide sanitized guidance, support email and a copyable ID.
+Original upload filenames are bounded display metadata returned only after job
+authorization and escaped in headings/titles; old jobs without that metadata use
+a generic label. Scientific inputs and stored file paths are unchanged.
+
+The Resources page opens the PDF manual in a new tab and uses native HTML video
+controls. Only the approved manual/video routes deliver inline byte ranges;
+private scientific downloads remain attachments. Administrators can replace
+these files using [stage_resource.py](../../deploy/rocky/stage_resource.py), which
+updates the existing hash-verified resource manifest without application edits.
