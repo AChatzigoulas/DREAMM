@@ -1,10 +1,34 @@
-# Rocky staging deployment
+# Rocky production deployment
 
 The standalone scientific baseline is `dev` at
 `8199ac3b9379b380150335ccfe6b0da30b8696c7`. Deployment changes belong to the
 local `codex/rocky-staging-20261207` branch. The web snapshot originates from
 the previously accepted workspace `web/v1`; `web-snapshot.json` records its
 original file identities before deployment-specific corrections.
+
+Current owner-administered production endpoint: **https://dreamm.ni4os.eu**;
+HTTPS by IP remains available. The 12 December server state is Rocky 9.9,
+kernel `5.14.0-741.33.1.el9_9.x86_64`. The owner's domain virtual host,
+HTTP redirect with ACME exceptions, renewal of both certificates and Apache
+reload hook are captured in `apache-domain.conf`, `apache-acme.conf`,
+`dreamm-cert-renew.service` and `certificate-reload-hook.sh`. These snapshots
+preserve the live settings; Phase 1 does not reissue certificates, change DNS,
+update RPMs or replace firewall/resource policy. `dnf-automatic-download.timer`
+remains the owner's download-only update mechanism. Application links and the
+viewer origin are derived from the current request, so domain and IP access
+retain separate host-scoped sessions and the existing recovery-key mechanism.
+
+Phase 1 generalizes wCLQ input parsing to prepared residues with one selected
+alternate conformation. Atom duplicates, conflicting alternate states and
+missing/duplicate C-alpha identities remain errors; coordinates and occupancies
+are not rewritten. The contact graph, 29 weights, original 470-descriptor JAR
+and exact Java serialization are unchanged. After preparation/mapping, the
+modern pipeline starts the complete descriptor branch on one stdlib executor
+thread while independent features execute in the main thread. Both must succeed
+before merging/inference. Scientific budgets propagate into the descriptor
+thread; a failed branch cancels its sibling's external tool, and each tool keeps
+its original deadline and inherited worker containment. No new timing system
+or worker-resource policy is introduced.
 
 Native M2 qualification exposed one remaining namespace assumption in
 `src/dreamm/charge_stage.py`. The deployment branch locates the charge packages

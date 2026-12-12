@@ -1,5 +1,6 @@
 """Native two-pass preparation and single-reference extraction inside an admitted worker."""
 from dataclasses import replace
+from contextvars import ContextVar
 from importlib import import_module
 from pathlib import Path
 import os
@@ -45,14 +46,40 @@ FULL_BENCHMARK_SHA = {"8YOQ": PDB_8YOQ_SHA256, "3RUK": CIF_3RUK_SHA256, "O95425-
 STEMS = {"1RLW": "1rlw_Prot.pdb", "8YOQ": "8YOQhFSP1_20261015094400_Prot.pdb",
          "3RUK": STEM_3RUK, "O95425-2": STEM_O95425, "2KS4": "2KS4_model0_Prot.pdb"}
 ATOMS_2KS4 = 2705
+_TOOL_CANCEL = ContextVar('dreamm_tool_cancel', default=None)
 
 
 def _tool(argv, work, stage, seconds):
     """The admitting supervisor owns aggregate limits, tree exit and publication."""
     stdout, stderr = work / (stage + ".stdout"), work / (stage + ".stderr")
     with stdout.open("xb") as out, stderr.open("xb") as err:
-        result = subprocess.run(argv, cwd=work, stdin=subprocess.DEVNULL, stdout=out, stderr=err,
-                                timeout=seconds, check=False)
+        cancel = _TOOL_CANCEL.get()
+        if cancel is None:
+            result = subprocess.run(argv, cwd=work, stdin=subprocess.DEVNULL, stdout=out, stderr=err,
+                                    timeout=seconds, check=False)
+        else:
+            # Parallel feature branches share cancellation, not scientific state.
+            deadline = time.monotonic() + seconds
+            with subprocess.Popen(argv, cwd=work, stdin=subprocess.DEVNULL, stdout=out, stderr=err) as result:
+                try:
+                    while True:
+                        require(not cancel.is_set(), 'TOOL_CANCELLED', 'independent feature branch failed')
+                        remaining = deadline - time.monotonic()
+                        if remaining <= 0:
+                            raise subprocess.TimeoutExpired(argv, seconds)
+                        try:
+                            result.wait(timeout=min(remaining, 0.2))
+                            break
+                        except subprocess.TimeoutExpired:
+                            pass
+                finally:
+                    if result.poll() is None:
+                        result.terminate()
+                        try:
+                            result.wait(timeout=3)
+                        except subprocess.TimeoutExpired:
+                            result.kill()
+                            result.wait()
     require(result.returncode == 0, "TOOL_EXIT", stage + " failed; inspect attempt logs")
     return _read(stdout)
 

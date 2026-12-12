@@ -12,6 +12,7 @@ import subprocess
 from pathlib import Path
 import sys
 import tempfile
+from threading import Event
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -20,6 +21,7 @@ from dreamm import cli, local, modern_pipeline as pipeline, modern_runtime, runt
 from dreamm.local_entry import LocalProfile, enable_scientific_imports
 from dreamm_m1 import execution_profiles as policy
 from dreamm_m1.identity import CIF_3RUK_SHA256, Locator, M1Error, canonical, digest
+from dreamm_m1.local_budget import local_budget, source_bytes, MIB
 from dreamm_m1.mmcif_input import CIF_1RLW_SHA256
 from dreamm_m1.rocky_database import FINGERPRINT, PREFIX
 from test_local import profile_data
@@ -127,6 +129,7 @@ class ModernRunBoundaryTests(unittest.TestCase):
 class ModernOrchestrationTests(unittest.TestCase):
     def exercise(self, fail_stage=None):
         with tempfile.TemporaryDirectory() as temp,ExitStack() as stack:
+            stack.enter_context(local_budget(16*MIB,16*MIB,32*MIB))
             root=Path(temp);request=root/'request';request.mkdir()
             source=SimpleNamespace(original=b'explicit synthetic mmcif',sha256=CIF_1RLW_SHA256)
             packet=root/'packet';packet.mkdir()
@@ -166,6 +169,7 @@ class ModernOrchestrationTests(unittest.TestCase):
             stack.enter_context(patch.object(pipeline,'reference_bridge',return_value=(b'synthetic bridge',{})))
             stack.enter_context(patch.object(pipeline,'bind_tools',return_value=nullcontext()))
             extraction=root/'scientific/extraction';events=[];loc=Locator('A','1',' ')
+            descriptor_started=Event();features_assembled=Event()
             bindings={loc:SimpleNamespace(source_sha256=CIF_1RLW_SHA256)}
             prepared=b'synthetic prepared structure'
             def tool(argv,work,name,seconds):
@@ -185,8 +189,19 @@ class ModernOrchestrationTests(unittest.TestCase):
             def stage(name,result):
                 def call(*args,**kwargs):
                     if name == 'charges':self.assertIs(args[2],charge_rows)
+                    if name == 'dssp':self.assertTrue(descriptor_started.wait(3))
                     events.append(name)
+                    if name == 'descriptors':
+                        self.assertEqual(source_bytes(),16*MIB)
+                        descriptor_started.set()
                     if fail_stage==name:raise M1Error('TOOL_EXIT','synthetic stage failure')
+                    if name=='descriptors':
+                        # The descriptor branch cannot finish until the main
+                        # branch has assembled features: proves real overlap.
+                        while not features_assembled.wait(0.05):
+                            if pipeline.native._TOOL_CANCEL.get().is_set():
+                                raise M1Error('TOOL_CANCELLED','independent feature branch failed')
+                    if name=='assemble':features_assembled.set()
                     if name=='msms':
                         (extraction/'msms-surface.face').write_bytes(b'synthetic')
                         (extraction/'msms-surface.vert').write_bytes(b'synthetic')
@@ -214,7 +229,10 @@ class ModernOrchestrationTests(unittest.TestCase):
             else:
                 _,prediction=pipeline.run_reference(request,**kwargs)
                 self.assertEqual(set(prediction),{'scaling.json','labels.json','membrane.csv'})
-                self.assertEqual(events,['preparation','dssp','sasa','msms','hhblits','dynamics','charges','assemble','descriptors','inference'])
+                self.assertEqual([e for e in events if e!='descriptors'],
+                    ['preparation','dssp','sasa','msms','hhblits','dynamics','charges','assemble','inference'])
+                self.assertLess(events.index('preparation'),events.index('descriptors'))
+                self.assertLess(events.index('descriptors'),events.index('dssp'))
                 self.assertTrue((extraction/'checkpoint.json').is_file())
                 self.assertTrue((extraction/'timings.json').is_file())
 

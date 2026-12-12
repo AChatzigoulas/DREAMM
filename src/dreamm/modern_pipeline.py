@@ -1,10 +1,13 @@
 """Modern M1 scientific orchestration shared by the local CLI and bounded worker."""
+from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 import os
 from pathlib import Path
 import pkgutil
 import re
 import subprocess
 import sys
+from threading import Event
 
 from dreamm_m1 import native_m1 as native
 from dreamm_m1.capture import _json, _parents, _read
@@ -264,12 +267,26 @@ def run_reference(request_directory, *, bundle, runtime_root, profiles, database
     descriptor_runtime.update({key:bundle.data['files'][bundle.data['roles'][role]]['sha256']
                               for key,role in (('jar_sha256','protdcal_jar'),('helper_sha256','helper'))})
     recorder = StageRecorder(evidence_class='scientific_unvalidated')
+    cancelled = Event()
+    cancel_token = native._TOOL_CANCEL.set(cancelled)
+    # Copy the scientific execution/budget context before activating the main
+    # thread's optional timing recorder, whose nested stack is thread-local work.
+    descriptor_context = copy_context()
+    executor = None
+    descriptor_future = None
     try:
         with recorder.activate(), bind_tools(native,{**roles,'pdb2pqr':roles['charge_python']},database_prefix):
             measured('preparation.modern_two_pass')(native._tool)(stage_argv(roles['science_python'],'preparation',config,application),
                 root,'preparation',deadlines['preparation'])
             prepared,bindings,ca,charges = preparation_outputs(source,extraction,expected_residues,
                                                                general=general,chains=chains)
+            stem='reference_Prot.pdb' if generic else '1rlw_Prot.pdb'
+            adapter = descriptor_adapter(prepared,bindings,source_mapping_evidence_ref='preparation_map',stem=stem)
+            executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix='protdcal')
+            descriptor_future = executor.submit(descriptor_context.run, native._descriptors,
+                extraction,adapter,_read(roles['project']),descriptor_runtime,deadlines['protdcal'],whole_stage=True)
+            descriptor_future.add_done_callback(
+                lambda future: cancelled.set() if not future.cancelled() and future.exception() else None)
             structure,dssp = native._dssp(extraction,bindings,deadlines['dssp'])
             sasa = native._sasa(extraction,bindings,deadlines['freesasa'])
             depth = native._depth(structure,extraction,bindings,deadlines['msms'])
@@ -295,10 +312,7 @@ def run_reference(request_directory, *, bundle, runtime_root, profiles, database
             sequence = {loc:{'Conservation score':value} for loc,value in conservation.items()}
             python_csv = native._assemble(dssp,ca,sasa,depth,sequence,dynamics,charge_features)
             (extraction/'python-features.csv').write_bytes(python_csv)
-            stem='reference_Prot.pdb' if generic else '1rlw_Prot.pdb'
-            adapter = descriptor_adapter(prepared,bindings,source_mapping_evidence_ref='preparation_map',stem=stem)
-            descriptors = native._descriptors(extraction,adapter,_read(roles['project']),descriptor_runtime,
-                                              deadlines['protdcal'],whole_stage=True)
+            descriptors = descriptor_future.result()
             (extraction/'descriptor-stage.json').write_bytes(descriptors.receipt_bytes)
             result = prepare_m1(source=source.original,expected_source_sha256=source.sha256,prepared=prepared,
                 bindings=bindings,python_rows=read_python_features(python_csv,adapter),descriptors=descriptors,
@@ -307,7 +321,18 @@ def run_reference(request_directory, *, bundle, runtime_root, profiles, database
                 admitted_local=general)
             for name in ('adapter_map','join','unscaled'):
                 (extraction/(name+'.json')).write_bytes(result.artifacts[name])
+    except BaseException as exc:
+        cancelled.set()
+        # Report the originating descriptor error rather than its sibling's
+        # cancellation message. Neither branch may reach merging or inference.
+        if getattr(exc, 'code', None) == 'TOOL_CANCELLED' and descriptor_future is not None:
+            descriptor_future.result()
+        raise
     finally:
+        cancelled.set()
+        if executor is not None:
+            executor.shutdown(wait=True, cancel_futures=True)
+        native._TOOL_CANCEL.reset(cancel_token)
         if extraction.is_dir():(extraction/'timings.json').write_bytes(canonical(recorder.receipt()))
     from .modern_inference import ROLES
     checkpoint = canonical({'schema':'dreamm-modern-feature-checkpoint/1','source_sha256':source.sha256,

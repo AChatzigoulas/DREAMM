@@ -1,11 +1,11 @@
 [Unit]
-Description=Renew DREAMM short-lived IP certificate
+Description=Renew DREAMM TLS certificates
 Wants=network-online.target
 After=network-online.target httpd.service
 
 [Service]
 Type=oneshot
-ExecStart=/opt/dreamm/acme/bin/certbot renew --cert-name dreamm-staging-ip --non-interactive --quiet
+ExecStart=/opt/dreamm/acme/bin/certbot renew --non-interactive --quiet
 ExecStartPost=/usr/bin/openssl x509 -in /etc/letsencrypt/live/dreamm-staging-ip/cert.pem -noout -checkend 172800
 TimeoutStartSec=900
 UMask=0077

@@ -66,15 +66,14 @@ def without_fixed_wclq(project):
 def protein_ca(raw,stem):
     """Explicit PDB identities/order for the supported prepared-input domain.
 
-    Missing/nonclassic/alternate/multiple-model identities fail, rather than
+    Missing/nonclassic/ambiguous/multiple-model identities fail, rather than
     emulating an undocumented CDK recovery or guessing a correspondence.
     The unchanged full PDB, including all hetero atoms, is still given to Java.
     """
     need(isinstance(raw,bytes) and 0<len(raw)<=LIMIT,'PDB input bound')
     need(isinstance(stem,str) and re.match(r'^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}\.pdb$',stem),'PDB stem')
-    retained_3ruk_altlocs=(stem=='3RUK_20261003033543_chainA_fixed.pdb_Prot.pdb'
-                          and sha(raw)=='3c6dc4b8e23ce8bfc055646d8075123e11355b2edd5db3d9d599c299f10a9f65')
     chains=OrderedDict();residues=OrderedDict();models=0;ended=False
+    atom_ids=set();selected_altlocs={}
     try:lines=raw.decode('ascii').splitlines()
     except UnicodeError:raise WclqError('non-ASCII PDB')
     for line_number,line in enumerate(lines,1):
@@ -88,10 +87,15 @@ def protein_ca(raw,stem):
             continue
         chain,number,insertion,name=line[21:22],line[22:26].strip(),line[26:27],line[17:20]
         need(re.match(r'^[A-Za-z0-9]$',chain) and re.match(r'^-?[0-9]+$',number),'unrepresentable chain/residue')
-        need(insertion==' ' and (line[16:17]==' ' or (retained_3ruk_altlocs and line[16:17]=='A')),
-             'insertion/alternate location requires vetted adapter')
+        need(insertion==' ', 'insertion requires vetted adapter')
         need(name in GROUPS,'nonclassic residue requires original CDK fallback')
         key=(chain,int(number));aa=stem+'_'+chain+'_'+name+'_'+str(int(number))
+        atom_id=(key,line[12:16].strip())
+        need(atom_id not in atom_ids,'duplicate atom identity / ambiguous alternate conformation')
+        atom_ids.add(atom_id)
+        altloc=line[16:17]
+        if altloc!=' ':
+            need(selected_altlocs.setdefault(key,altloc)==altloc,'ambiguous alternate conformations')
         if key not in residues:
             item={'AA':aa,'chain':chain,'resnum':int(number),'resname':name,'ca':None,'ca_line':None}
             residues[key]=item;chains.setdefault(chain,[]).append(item)
