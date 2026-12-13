@@ -97,6 +97,41 @@ class Administration(unittest.TestCase):
         path.write_text('ValueError: cannot open /private/file\n')
         self.assertIsNone(c.preparation_failure(self.root/'diagnostic',diagnostic=True))
 
+    def test_qualified_terminal_error_is_not_hidden_by_successful_preparation_log(self):
+        path=self.root/'diagnostic/output/attempt/worker.stderr';path.parent.mkdir(parents=True)
+        path.write_text('Traceback:\n  File /private/worker.py\ndreamm_m1.wclq.WclqError: insertion/alternate location requires vetted adapter\n')
+        prep=path.parent/'failed-artifacts/scientific/preparation.stderr';prep.parent.mkdir(parents=True)
+        prep.write_text('ModuleNotFoundError: optional package during a completed preparation probe\n')
+        self.assertEqual(c.preparation_failure(self.root/'diagnostic',diagnostic=True),
+                         'dreamm_m1.wclq.WclqError: insertion/alternate location requires vetted adapter')
+
+    def test_recovery_keeps_first_queue_wait_and_sums_only_attempt_intervals(self):
+        self.insert('a',created=100,duration=10,waiting=5)
+        with c.connect() as db:
+            a.start_attempt(db,'a'*32,'first',105);a.finish_attempt(db,'a'*32,'first',115)
+            db.execute("UPDATE jobs SET state='queued',started=NULL,finished=NULL WHERE id=?",('a'*32,))
+        self.assertEqual(self.report()['history'][0]['attempts'],1)
+        with patch.object(c.time,'time',return_value=1000):attempt=c.claim({'id':'a'*32})
+        with c.connect() as db:
+            a.finish_attempt(db,'a'*32,attempt,1020)
+            db.execute("UPDATE jobs SET state='succeeded',finished=1020 WHERE id=?",('a'*32,))
+        r=self.report();self.assertEqual(r['waiting'],{'count':1,'mean':5,'median':5})
+        self.assertEqual(r['execution'],{'count':1,'mean':30,'median':30})
+        self.assertEqual(r['history'][0]['attempts'],2)
+        with patch.object(c,'stop_unit'):c.expire()
+        after=self.report();self.assertEqual(after['waiting'],r['waiting']);self.assertEqual(after['execution'],r['execution'])
+        with c.connect() as db:self.assertEqual(db.execute('SELECT count(*) FROM job_attempts').fetchone()[0],0)
+
+    def test_unrecorded_recovery_times_are_not_invented_or_averaged(self):
+        self.insert('a',created=100,duration=10,waiting=900)
+        history=c.JOBS/('a'*32)/'recovery-history';history.mkdir(parents=True)
+        with c.connect() as db:a.initialize(db,c.JOBS)
+        r=self.report();self.assertIsNone(r['history'][0]['queue_seconds']);self.assertIsNone(r['history'][0]['execution_seconds'])
+        self.assertEqual(r['history'][0]['known_execution_seconds'],10)
+        self.assertEqual(r['waiting']['count'],0);self.assertEqual(r['execution']['count'],0)
+        with patch.object(c,'stop_unit'):c.expire()
+        self.assertEqual(self.report()['total'],1);self.assertEqual(self.report()['waiting']['count'],0)
+
     def test_cached_system_report_never_runs_commands(self):
         with patch.object(a,'command',side_effect=AssertionError('request must not execute commands')):
             result=a.system();self.assertIn('SwapTotal',result['memory']);self.assertIn('/',result['disks'])
@@ -130,6 +165,28 @@ class Administration(unittest.TestCase):
             return ''
         with patch.object(a,'PACKAGE_STATUS',snapshot),patch.object(a,'command',side_effect=fake):r=a.collect_system()
         self.assertEqual(r['pending_packages'],14)
+
+    def test_new_package_snapshot_is_visible_immediately_and_old_boot_is_not_current(self):
+        snapshot=self.root/'maintenance.json'
+        boot=Path('/proc/sys/kernel/random/boot_id').read_text().strip()
+        with patch.object(a,'PACKAGE_STATUS',snapshot),patch.object(a,'command',side_effect=AssertionError('no DNF from dashboard')):
+            snapshot.write_text(json.dumps({'pending_packages':14,'boot_id':boot,'reboot_required':False}))
+            self.assertEqual(a.system()['pending_packages'],14)
+            snapshot.write_text(json.dumps({'pending_packages':0,'boot_id':boot,'reboot_required':False}))
+            self.assertEqual(a.system()['pending_packages'],0)
+            snapshot.write_text(json.dumps({'pending_packages':0,'boot_id':'old','reboot_required':True}))
+            self.assertIsNone(a.system()['reboot_required'])
+
+    def test_native_dnf_transaction_hook_is_optional_and_cached_only(self):
+        import importlib.util,sys,types
+        spec=importlib.util.spec_from_file_location('test_dnf_hook',Path(__file__).with_name('dnf_maintenance.py'))
+        module=importlib.util.module_from_spec(spec)
+        with patch.dict(sys.modules,{'dnf':types.SimpleNamespace(Plugin=object)}):spec.loader.exec_module(module)
+        with patch.object(module.Path,'is_file',return_value=True),patch.object(module.Path,'is_dir',return_value=True),patch.object(module.subprocess,'run') as run:
+            run.return_value.returncode=0;module.DreammMaintenance().transaction()
+            self.assertEqual(run.call_args.args[0][-1],'--refresh-packages')
+            self.assertEqual(run.call_args.args[0][:3],['/usr/bin/python3','-I','-B'])
+            run.side_effect=OSError('optional status failure');module.DreammMaintenance().transaction()
 
 
 if __name__=='__main__':unittest.main()

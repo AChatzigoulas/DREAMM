@@ -91,14 +91,17 @@ CREATE TABLE IF NOT EXISTS jobs (
 """)
         if 'stage' not in {r['name'] for r in db.execute('PRAGMA table_info(jobs)')}:
             db.execute('ALTER TABLE jobs ADD COLUMN stage TEXT')
-        administration.initialize(db)
+        administration.initialize(db,JOBS)
     # A coordinator restart stops bound job units. Never automatically duplicate
     # a previously claimed scientific attempt.
     with connect() as db:
         for row in db.execute("SELECT id FROM jobs WHERE state='running'").fetchall():
             stop_unit(row['id'])
+            finished=int(time.time())
+            # A restart timestamp cannot prove when an interrupted worker ended.
+            # Keep its unfinished timing unknown rather than counting downtime.
             db.execute("UPDATE jobs SET state='failed',finished=?,failure=? WHERE id=?",
-                       (int(time.time()),'Execution interrupted by supervisor restart; retained checkpoints require an explicit retry.',row['id']))
+                       (finished,'Execution interrupted by supervisor restart; retained checkpoints require an explicit retry.',row['id']))
 
 
 def token_hash(token):
@@ -318,6 +321,7 @@ def expire():
             db.execute('BEGIN IMMEDIATE')
             expired=db.execute("SELECT * FROM jobs WHERE id=? AND state IN ('succeeded','failed','cancelled')",(row['id'],)).fetchone()
             if expired:administration.archive(db,expired)
+            db.execute('DELETE FROM job_attempts WHERE job=?',(row['id'],))
             db.execute("DELETE FROM jobs WHERE id=? AND state IN ('succeeded','failed','cancelled')",(row['id'],))
     with connect() as db:
         used={json.loads(r['spec']).get('upload_id') for r in db.execute('SELECT spec FROM jobs')}
@@ -477,11 +481,13 @@ def configure_identity(job):
 
 def claim(row):
     attempt=secrets.token_hex(16)
+    started=int(time.time())
     with connect() as db:
         db.execute('BEGIN IMMEDIATE')
         if db.execute("SELECT count(*) FROM jobs WHERE state='running'").fetchone()[0]>=MAX_JOBS:return None
         changed=db.execute("UPDATE jobs SET state='running',started=?,attempt=?,stage=?,finished=NULL,failure=NULL,publication=NULL WHERE id=? AND state='queued'",
-                           (int(time.time()),attempt,'Starting isolated scientific worker',row['id'])).rowcount
+                           (started,attempt,'Starting isolated scientific worker',row['id'])).rowcount
+        if changed:administration.start_attempt(db,row['id'],attempt,started)
     return attempt if changed==1 else None
 
 
@@ -528,7 +534,8 @@ def upload_failure(directory):
 def preparation_failure(directory, diagnostic=False):
     """Translate known diagnostics to fixed public messages; never publish logs."""
     for attempt in ('attempt','reference-attempt'):
-        for suffix in ('failed-artifacts/scientific/preparation.stderr','worker.stderr'):
+        suffixes=('worker.stderr','failed-artifacts/scientific/preparation.stderr') if diagnostic else ('failed-artifacts/scientific/preparation.stderr','worker.stderr')
+        for suffix in suffixes:
             path=directory/'output'/attempt/suffix
             try:
                 if not path.resolve(strict=True).is_relative_to(directory.resolve()):continue
@@ -540,7 +547,7 @@ def preparation_failure(directory, diagnostic=False):
                 raw=stream.read(1024**2+1)
             if diagnostic:
                 for line in reversed(raw.decode('utf-8',errors='replace').splitlines()):
-                    if re.match(r'^\w*(?:Error|Exception): ',line):
+                    if re.match(r'^(?:\w+\.)*\w*(?:Error|Exception): ',line):
                         detail=administration.safe_failure(line)
                         if detail==line[:300]:return detail
             messages={
@@ -615,8 +622,10 @@ def execute(row,attempt):
     with connect() as db:
         prior=db.execute('SELECT failure FROM jobs WHERE id=? AND attempt=?',(row['id'],attempt)).fetchone()
         if prior and prior['failure']:failure=prior['failure']
-        db.execute("UPDATE jobs SET state=?,finished=?,publication=?,failure=? WHERE id=? AND attempt=? AND state='running'",
-                   ('failed' if failure else 'succeeded',int(time.time()),publication,failure,row['id'],attempt))
+        finished=int(time.time())
+        changed=db.execute("UPDATE jobs SET state=?,finished=?,publication=?,failure=? WHERE id=? AND attempt=? AND state='running'",
+                   ('failed' if failure else 'succeeded',finished,publication,failure,row['id'],attempt)).rowcount
+        if changed:administration.finish_attempt(db,row['id'],attempt,finished)
 
 
 def scheduler():

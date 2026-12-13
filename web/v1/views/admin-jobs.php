@@ -25,8 +25,9 @@
     <div><dt>Mean execution</dt><dd><?= adminSeconds($report['execution']['mean']) ?></dd></div>
     <div><dt>Median execution</dt><dd><?= adminSeconds($report['execution']['median']) ?></dd></div>
     <div><dt>Average queue wait</dt><dd><?= adminSeconds($report['waiting']['mean']) ?></dd></div>
+    <div><dt>Median queue wait</dt><dd><?= adminSeconds($report['waiting']['median']) ?></dd></div>
   </dl>
-  <p class="help">One job per user submission, independent of internal attempts or idempotent retries. Success rate = succeeded / (succeeded + failed). Execution durations include finished jobs that started; queue averages include jobs that started. Running and queued counts are for submissions in this date range. No scientific benchmarking is performed.</p>
+  <p class="help">One job per user submission, independent of internal attempts or idempotent retries. Success rate = succeeded / (succeeded + failed). Execution is the sum of recorded attempt intervals, excluding inactive recovery gaps. Queue wait ends at the initial start. Unknown historical timings are unavailable and excluded from averages/medians; execution averages use finished jobs only. Running and queued counts are for submissions in this date range.</p>
   <p class="notice">IP-based unique-submitter analytics are disabled pending institutional approval. No unique-person or all-time unique-user estimate is available. These reports use no analytics cookies, tracking scripts or external services.</p>
 </section>
 <section class="card"><h2>Breakdown</h2><div class="admin-columns">
@@ -41,12 +42,12 @@
   <?php adminChart($report['monthly'], 'Monthly submissions · latest 60 non-empty months in the selected range'); ?>
 </section>
 <section class="card"><h2>Retained job history</h2><p>Detailed jobs, structures, filenames and scientific logs are retained for seven days after completion. This administration view does not grant result-session access or expose recovery keys.</p>
-  <div class="table-scroll"><table><thead><tr><th>Job ID</th><th>Submitted (UTC)</th><th>Input</th><th>Mode</th><th>Status</th><th>Queue wait</th><th>Execution</th><th>Failure diagnostic</th></tr></thead><tbody>
+  <div class="table-scroll"><table><thead><tr><th>Job ID</th><th>Submitted (UTC)</th><th>Input</th><th>Mode</th><th>Status</th><th>Queue wait</th><th>Execution</th><th>Attempts</th><th>Failure diagnostic</th></tr></thead><tbody>
   <?php foreach ($report['history'] as $job): ?><tr>
     <td><code><?= escape($job['id']) ?></code></td><td><?= escape(adminTime($job['created'])) ?></td><td><?= escape($job['label']) ?></td>
-    <td><?= escape($job['mode']) ?></td><td><?= escape($job['state']) ?></td><td><?= adminSeconds($job['queue_seconds']) ?></td><td><?= adminSeconds($job['execution_seconds']) ?><?= $job['state'] === 'running' ? ' (so far)' : '' ?></td><td class="admin-diagnostic"><?= escape($job['failure'] ?? '—') ?></td>
+    <td><?= escape($job['mode']) ?></td><td><?= escape($job['state']) ?></td><td><?= adminSeconds($job['queue_seconds']) ?></td><td><?= adminSeconds($job['execution_seconds']) ?><?= $job['state'] === 'running' ? ' (so far)' : '' ?><?php if ($job['execution_seconds'] === null && $job['known_execution_seconds'] > 0): ?> · <?= adminSeconds($job['known_execution_seconds']) ?> recorded<?php endif; ?></td><td><?= (int) $job['attempts'] ?><?= $job['attempts_complete'] ? '' : '+' ?></td><td class="admin-diagnostic"><?= escape($job['failure'] ?? '—') ?></td>
   </tr><?php endforeach; ?>
-  <?php if (!$report['history']): ?><tr><td colspan="8">No retained jobs match these filters.</td></tr><?php endif; ?>
+  <?php if (!$report['history']): ?><tr><td colspan="9">No retained jobs match these filters.</td></tr><?php endif; ?>
   </tbody></table></div>
   <p>Page <?= (int) $report['page'] ?> · <?= (int) $report['history_total'] ?> retained jobs.
     <?php if ($report['page'] > 1): ?><a href="<?= escape(adminLink($query, ['page'=>$report['page']-1])) ?>">Previous</a><?php endif; ?>

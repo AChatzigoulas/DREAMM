@@ -76,7 +76,11 @@ Jobs reporting supports UTC day/week/month/year/all-time/custom date ranges,
 aggregate CSV, daily/monthly charts and paginated retained history. Each queue job
 counts once, not once per attempt or idempotent retry. Success rate excludes
 cancelled, queued and running jobs. Execution statistics use finished jobs that
-started; queue-wait statistics use jobs that started. Dates refer to submission.
+started and have complete attempt timing. Initial queue wait is preserved across
+recoveries; execution sums recorded attempt intervals, excluding inactive recovery
+gaps. Mean and median queue waits exclude unproven historical timings. The private
+`job_attempts` rows expire with their seven-day job; only anonymous histograms remain.
+Dates refer to submission.
 Older deleted history cannot be reconstructed; the dashboard records its coverage.
 
 At the existing seven-day expiry, anonymous counts and second-resolution duration
@@ -99,6 +103,14 @@ or requests a reboot. Each cache displays its timestamp; missing information is
 labelled unavailable. RAM/swap/disk reads are current. The existing update-download
 and certificate-renewal timers and download-only policy are unchanged. PHP has no
 new privileges, services or filesystem access.
+
+Manual DNF transactions also refresh the same cached snapshot through the native
+DNF 4 transaction callback in `dnf_maintenance.py`, installed as
+`/usr/lib/python3.9/site-packages/dnf-plugins/dreamm_maintenance.py`. No new package,
+service, timer or repository refresh is introduced. This optional hook runs after
+DNF releases its RPM transaction lock; status collection failure cannot fail a
+successful upgrade. The coordinator reads the newest small snapshot immediately.
+A reboot recommendation from an older boot is marked unavailable until refreshed.
 
 Native M2 qualification exposed one remaining namespace assumption in
 `src/dreamm/charge_stage.py`. The deployment branch locates the charge packages
