@@ -154,6 +154,7 @@ tbody tr:nth-child(even) { background: #f7fafa; }
 }
 
 .job-id { width: min(100%, 23rem); display: inline-block; font-size: .9rem; }
+[data-stage] { white-space: pre-line; }
 .tutorial-video { display: block; width: 100%; max-height: 70vh; }
 .admin-filters, .admin-summary, .admin-columns { display: flex; flex-wrap: wrap; gap: 1rem 2rem; }
 .admin-filters label, .admin-summary > div { flex: 1 1 180px; }

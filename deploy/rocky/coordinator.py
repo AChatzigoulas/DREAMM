@@ -502,17 +502,19 @@ def size(directory):
 
 
 def stage_for_commands(commands):
+    stages=[];descriptors=False
     for words in commands:
         if not words:continue
         executable=Path(words[0]).name
         for name,label in [('hhblits','Conservation — HHblits search'),('julia','ExProSE conformation generation'),
                            ('mkdssp','DSSP secondary structure'),('msms','MSMS solvent-excluded surface'),
                            ('freesasa','Accessible surface calculation')]:
-            if executable==name:return label
+            if executable==name:stages.append(label)
         if executable=='java':
-            if any('ProtDCal' in word or 'WclqFinish' in word for word in words[1:]):return 'ProtDCal descriptors'
-            if any('prank' in word.lower() for word in words[1:]):return 'P2Rank pocket prediction'
-    return 'Scientific workflow'
+            if any('ProtDCal' in word or 'WclqFinish' in word for word in words[1:]):descriptors=True
+            elif any('prank' in word.lower() for word in words[1:]):stages.append('P2Rank pocket prediction')
+    if descriptors:stages.append('ProtDCal — Descriptor calculation')
+    return '\n'.join(dict.fromkeys(stages)) or 'Scientific workflow'
 
 
 def upload_failure(directory):

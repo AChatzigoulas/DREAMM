@@ -33,6 +33,14 @@ class Contract(unittest.TestCase):
         self.assertEqual(c.stage_for_commands([['/p/bin/hhblits','-cpu','15']]),'Conservation — HHblits search')
         self.assertEqual(c.stage_for_commands([['/p/bin/mkdssp','prepared.pdb']]),'DSSP secondary structure')
 
+    def test_stage_reports_only_current_concurrent_processes(self):
+        hh=['/p/bin/hhblits','-cpu','15'];jar=['/j/bin/java','-jar','ProtDCal.jar']
+        main='Conservation — HHblits search';descriptors='ProtDCal — Descriptor calculation'
+        self.assertEqual(c.stage_for_commands([jar,hh,jar]),main+'\n'+descriptors)
+        self.assertEqual(c.stage_for_commands([hh]),main)
+        self.assertEqual(c.stage_for_commands([jar]),descriptors)
+        self.assertEqual(c.stage_for_commands([]),'Scientific workflow')
+
     def test_closed_general_admission_selects_only_named_qualification_job(self):
         first=self.submit({'mode':'M1','structure_id':'1RLW','auth_chains':[]})
         self.key='d'*32
