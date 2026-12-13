@@ -20,6 +20,7 @@ import threading
 import time
 import urllib.request
 sys.path.insert(0,str(Path(__file__).resolve().parent))
+import administration
 
 ROOT = Path('/extra/dreamm')
 WEB = ROOT/'web-data'
@@ -90,6 +91,7 @@ CREATE TABLE IF NOT EXISTS jobs (
 """)
         if 'stage' not in {r['name'] for r in db.execute('PRAGMA table_info(jobs)')}:
             db.execute('ALTER TABLE jobs ADD COLUMN stage TEXT')
+        administration.initialize(db)
     # A coordinator restart stops bound job units. Never automatically duplicate
     # a previously claimed scientific attempt.
     with connect() as db:
@@ -148,6 +150,16 @@ def request(body):
     if not isinstance(body,dict) or body.get('schema')!=SCHEMA:
         raise ValueError('invalid protocol')
     operation=body.get('operation')
+    # Fixed read-only reports for the Apache-authenticated administration routes.
+    # The socket still accepts only root or the dedicated PHP pool UID.
+    if operation in ('admin_jobs','admin_system'):
+        if operation=='admin_system':
+            if set(body)!={'schema','operation'}:raise ValueError('unexpected report fields')
+            return {'system':administration.system()}
+        if set(body)!={'schema','operation','options'} or not isinstance(body['options'],dict):
+            raise ValueError('invalid report options')
+        with connect() as db:
+            return {'report':administration.jobs(db,body['options'],lambda job:upload_failure(JOBS/job) or preparation_failure(JOBS/job,diagnostic=True))}
     access=token_hash(body.get('capability'))
     if operation=='submit':
         if set(body)!={'schema','operation','capability','request','spec'}:
@@ -303,6 +315,9 @@ def expire():
                     raise RuntimeError('Unexpected retained job path')
                 shutil.rmtree(path)
         with connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            expired=db.execute("SELECT * FROM jobs WHERE id=? AND state IN ('succeeded','failed','cancelled')",(row['id'],)).fetchone()
+            if expired:administration.archive(db,expired)
             db.execute("DELETE FROM jobs WHERE id=? AND state IN ('succeeded','failed','cancelled')",(row['id'],))
     with connect() as db:
         used={json.loads(r['spec']).get('upload_id') for r in db.execute('SELECT spec FROM jobs')}
@@ -510,7 +525,7 @@ def upload_failure(directory):
     return None
 
 
-def preparation_failure(directory):
+def preparation_failure(directory, diagnostic=False):
     """Translate known diagnostics to fixed public messages; never publish logs."""
     for attempt in ('attempt','reference-attempt'):
         for suffix in ('failed-artifacts/scientific/preparation.stderr','worker.stderr'):
@@ -523,6 +538,11 @@ def preparation_failure(directory):
                 info=os.fstat(stream.fileno())
                 if not stat.S_ISREG(info.st_mode) or info.st_nlink!=1 or info.st_size>1024**2:continue
                 raw=stream.read(1024**2+1)
+            if diagnostic:
+                for line in reversed(raw.decode('utf-8',errors='replace').splitlines()):
+                    if re.match(r'^\w*(?:Error|Exception): ',line):
+                        detail=administration.safe_failure(line)
+                        if detail==line[:300]:return detail
             messages={
                 b'RuntimeError: Found an unrecognized bond between ': 'Structure preparation could not resolve the bonding. Check element annotations, connectivity and geometry, or contact support.',
                 b'CHARGE_MAPPING_UNPROVEN:': 'Charge calculation could not be matched reliably to the structure residues. Please contact support with the Job ID.',
@@ -680,6 +700,7 @@ def main():
         signal.signal(sig,lambda *_:STOP.set())
     worker=threading.Thread(target=scheduler)
     worker.start()
+    threading.Thread(target=administration.refresh_system,args=(STOP,),name='administration-cache',daemon=True).start()
     try:
         while not STOP.is_set():
             try:connection,_=server.accept()

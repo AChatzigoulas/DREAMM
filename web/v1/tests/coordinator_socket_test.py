@@ -24,6 +24,8 @@ def run(php):
         {"error": "conflict"},
         {"job": {"id": "e" * 32, "mode": "M5", "state": "succeeded"}},
         b'{"schema":"dreamm-web-queue/1","job":' + b'x' * 262145 + b'\n',
+        {"report": {"total": 3, "ip_analytics_enabled": False}},
+        {"system": {"checked_at": 1700000000}},
     ])
     with tempfile.TemporaryDirectory(prefix="dreamm-uds-") as directory, socket.socket(socket.AF_UNIX) as server:
         path = str(Path(directory) / "queue.sock")
@@ -60,6 +62,11 @@ def run(php):
         for ($i = 0; $i < 2; $i++) {
             try { $q->status($id, $c); } catch (QueueUnavailable) { $output[] = 'closed'; }
         }
+        try { $q->administration('admin_jobs'); } catch (QueueUnavailable) { $output[] = 'admin-denied'; }
+        $_SERVER['REMOTE_USER'] = 'administrator';
+        $output[] = $q->administration('admin_jobs', ['period'=>'month']);
+        $output[] = $q->administration('admin_system');
+        try { $q->administration('reboot'); } catch (QueueUnavailable) { $output[] = 'action-denied'; }
         echo json_encode($output, JSON_THROW_ON_ERROR);
         """
         process = subprocess.run([php, "-n", "-r", script, str(WEB / "app/Queue.php"), path, TOKEN, REQUEST, ID],
@@ -68,13 +75,16 @@ def run(php):
         assert not worker.is_alive() and not errors, errors
     data = json.loads(process.stdout)
     assert data == [ID, {"id": ID, "mode": "M5", "state": "running", "queue_position": None}, None,
-                    "conflict", "closed", "closed"], data
+                    "conflict", "closed", "closed", "admin-denied",
+                    {"total": 3, "ip_analytics_enabled": False}, {"checked_at": 1700000000}, "action-denied"], data
     spec = {"mode": "M5", "structure_id": "1RLW", "auth_chains": ["A"], "n_additional": 2}
     assert seen[0] == seen[3] == {"schema": SCHEMA, "operation": "submit", "spec": spec,
                                  "capability": TOKEN, "request": REQUEST}
     assert seen[1] == seen[4] == seen[5] == {"schema": SCHEMA, "operation": "status", "id": ID, "capability": TOKEN}
     assert seen[2] == {**seen[1], "capability": "a" * 64}
-    print("Unix socket: six exchanges passed (submit, status, denied capability, conflict, wrong ID, oversized reply)")
+    assert seen[6] == {"schema":SCHEMA,"operation":"admin_jobs","options":{"period":"month"}}
+    assert seen[7] == {"schema":SCHEMA,"operation":"admin_system"}
+    print("Unix socket: eight exchanges passed; administration needs REMOTE_USER, supports fixed read-only operations only")
 
 
 if __name__ == "__main__":

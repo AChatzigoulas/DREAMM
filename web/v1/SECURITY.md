@@ -23,3 +23,10 @@
   after the same complete file-integrity check. Other result downloads retain
   attachment delivery and session authorization. Main CSP adds only same-origin
   media; the opaque molecular renderer and its message protocol are unchanged.
+- `/admin/jobs` and `/admin/system` require existing Apache Basic authentication
+  and PHP's trusted `REMOTE_USER`. They accept GET reports only. Fixed socket
+  operations return bounded administration data, without queue capabilities,
+  private paths, raw logs or arbitrary file/command access. PHP gains no database
+  permissions or privileged execution. Administration pages start no session or
+  analytics cookie. IP-based analytics are disabled; anonymous long-term rollups
+  contain no job IDs, filenames, IPs, structures or access tokens.

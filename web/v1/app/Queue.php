@@ -70,6 +70,18 @@ final class CoordinatorQueue implements JobQueue
         }
         return $reply['job'];
     }
+
+    public function administration(string $operation, array $options = []): array
+    {
+        if (!is_string($_SERVER['REMOTE_USER'] ?? null) || $_SERVER['REMOTE_USER'] === '') {
+            throw new QueueUnavailable();
+        }
+        if (!in_array($operation, ['admin_jobs', 'admin_system'], true)) throw new QueueUnavailable();
+        $reply = $this->call($operation, $operation === 'admin_jobs' ? ['options' => $options] : []);
+        $key = $operation === 'admin_jobs' ? 'report' : 'system';
+        if (!is_array($reply[$key] ?? null)) throw new QueueUnavailable();
+        return $reply[$key];
+    }
 }
 
 function jobId(mixed $id): bool

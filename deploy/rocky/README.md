@@ -63,6 +63,43 @@ Scientific ZIPs and private job artifacts retain their authorization and attachm
 behavior. No scientific runtime, worker budget, retention or analytics changes
 are part of Phase 2.
 
+## Administration (Phase 3)
+
+`/admin/jobs` and `/admin/system` require the existing Apache administration
+password. PHP also requires Apache's `REMOTE_USER`; neither page accepts actions
+or grants access to another user's result capability. No administrative link or
+interface switch is added to the public navigation. PHP does not read the queue
+database, scientific directories, system logs or privileged commands directly.
+It requests fixed, bounded read-only reports over the existing coordinator socket.
+
+Jobs reporting supports UTC day/week/month/year/all-time/custom date ranges,
+aggregate CSV, daily/monthly charts and paginated retained history. Each queue job
+counts once, not once per attempt or idempotent retry. Success rate excludes
+cancelled, queued and running jobs. Execution statistics use finished jobs that
+started; queue-wait statistics use jobs that started. Dates refer to submission.
+Older deleted history cannot be reconstructed; the dashboard records its coverage.
+
+At the existing seven-day expiry, anonymous counts and second-resolution duration
+histograms are transferred into `usage_rollup` in the same SQLite transaction as
+the job-row deletion. Inputs, results, filenames, IDs, capabilities and scientific
+logs keep their existing retention. No identifiers or raw logs enter long-term
+rollups. IP-based unique-submitter analytics remain **disabled**, with no IP hashing,
+analytics cookies, local storage or tracking scripts. No approval is implied.
+
+The coordinator refreshes system information every 15 minutes using fixed
+read-only commands. Its read-only mount protection remains unchanged: DNF queries
+run instead in the existing update-download service's optional `ExecStartPost`,
+installed from `dnf-automatic-download-status.conf` as
+`/etc/systemd/system/dnf-automatic-download.service.d/dreamm-status.conf`.
+This uses cached metadata (`-C`) and atomically saves a root-private package
+snapshot to `queue/maintenance.json`. Bootstrap it once with
+`sudo python3 -I -B /opt/dreamm/deploy/rocky/administration.py --refresh-packages`.
+The dashboard never refreshes repositories, installs packages, changes services
+or requests a reboot. Each cache displays its timestamp; missing information is
+labelled unavailable. RAM/swap/disk reads are current. The existing update-download
+and certificate-renewal timers and download-only policy are unchanged. PHP has no
+new privileges, services or filesystem access.
+
 Native M2 qualification exposed one remaining namespace assumption in
 `src/dreamm/charge_stage.py`. The deployment branch locates the charge packages
 from the already verified `charge/bin/python3.14` interpreter instead of

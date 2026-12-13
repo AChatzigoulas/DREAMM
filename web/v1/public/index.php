@@ -24,6 +24,7 @@ require __DIR__ . '/../app/Security.php';
 require __DIR__ . '/../app/Queue.php';
 require __DIR__ . '/../app/Artifacts.php';
 require __DIR__ . '/../app/Application.php';
+require __DIR__ . '/../app/Admin.php';
 
 headersForApp();
 ini_set('display_errors', '0');
@@ -39,6 +40,10 @@ try {
         ['options' => ['min_range' => 1, 'max_range' => 20000]]);
     if ($maxModels === false) {
         throw new RuntimeException('Deployment must configure an upload model limit.');
+    }
+    if (str_starts_with($path, '/admin')) {
+        dispatchAdmin($path, new CoordinatorQueue((string) getenv('DREAMM_QUEUE_SOCKET')));
+        return;
     }
     openSession($preview, $root);
     selectPresentation();

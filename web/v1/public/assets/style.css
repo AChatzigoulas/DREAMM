@@ -155,3 +155,10 @@ tbody tr:nth-child(even) { background: #f7fafa; }
 
 .job-id { width: min(100%, 23rem); display: inline-block; font-size: .9rem; }
 .tutorial-video { display: block; width: 100%; max-height: 70vh; }
+.admin-filters, .admin-summary, .admin-columns { display: flex; flex-wrap: wrap; gap: 1rem 2rem; }
+.admin-filters label, .admin-summary > div { flex: 1 1 180px; }
+.admin-summary dd { margin: .3rem 0 1rem; overflow-wrap: anywhere; }
+.admin-columns > div { flex: 1 1 220px; }
+.admin-bar { display: grid; grid-template-columns: 7rem 1fr 4rem; gap: 1rem; align-items: center; padding: .2rem; }
+.admin-bar meter { width: 100%; }
+.admin-diagnostic { white-space: normal; min-width: 16rem; }
