@@ -36,10 +36,10 @@
 <?php if ($classic): ?>
 <footer class="classic-footer">
   <div class="shell">
-    <p class="citations">For membrane-residue prediction, cite <a href="https://doi.org/10.1093/bib/bbab518" rel="noopener">Chatzigoulas A., Cournia Z. (2022). Predicting protein–membrane interfaces of peripheral membrane proteins using ensemble machine learning. <em>Briefings in Bioinformatics</em>, 23(2), bbab518.</a>
-      For the complete interface-pocket workflow, also cite <a href="https://doi.org/10.1093/bioinformatics/btac680" rel="noopener">Chatzigoulas A., Cournia Z. (2022). DREAMM: a web-based server for drugging protein-membrane interfaces as a novel workflow for targeted drug design. <em>Bioinformatics</em>, 38(24), 5449–5451.</a></p>
+    <h2>Cite</h2>
+    <p class="citations">Chatzigoulas A. and Cournia Z. Predicting protein-membrane interfaces of peripheral membrane proteins using ensemble machine learning. <em>Brief Bioinform.</em> 2022;23(2):bbab518. <a href="https://doi.org/10.1093/bib/bbab518" rel="noopener">https://doi.org/10.1093/bib/bbab518</a></p>
+    <p class="citations">Chatzigoulas A. and Cournia Z. DREAMM: A web-based server for drugging protein-membrane interfaces as a novel workflow for targeted drug design. <em>Bioinformatics.</em> 2022;38(24):5449–5451. <a href="https://doi.org/10.1093/bioinformatics/btac680" rel="noopener">https://doi.org/10.1093/bioinformatics/btac680</a></p>
     <p>Created by Alexios Chatzigoulas · © Cournia lab</p>
-    <p><?= ($preview ?? false) ? 'Local preview · Frozen example outputs' : 'Academic research service' ?> · Results retained for seven days</p>
   </div>
 </footer>
 <?php else: ?>

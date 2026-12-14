@@ -42,6 +42,7 @@
 .classic-footer a { color: #b6dcff; }
 .classic-footer p + p { margin-top: .9rem; }
 .classic-footer .citations { max-width: 1000px; margin-inline: auto; }
+.classic-footer h2 { font-size: 1rem; margin: 0 0 .65rem; }
 @media (max-width: 760px) {
   .presentation-classic .shell { width: calc(100% - 28px); }
   .classic-header { padding-top: 1.4rem; }
