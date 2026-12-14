@@ -17,7 +17,8 @@ from .identity import M1Error, SourceResidue, canonical, digest, require, sha
 CIF_1RLW_SHA256 = "54c4a52e2969fed187d22355ca13fa0af7b716bf5705b0768d90f081563aa2c4"
 REQUIRED = ("group_PDB id type_symbol label_atom_id label_alt_id label_comp_id label_asym_id "
             "label_entity_id label_seq_id pdbx_PDB_ins_code Cartn_x Cartn_y Cartn_z occupancy "
-            "B_iso_or_equiv auth_seq_id auth_comp_id auth_asym_id auth_atom_id pdbx_PDB_model_num").lower().split()
+            "B_iso_or_equiv auth_seq_id auth_asym_id pdbx_PDB_model_num").lower().split()
+IDENTITY_FALLBACKS = {"auth_atom_id": "label_atom_id", "auth_comp_id": "label_comp_id"}
 
 
 @dataclass(frozen=True)
@@ -44,7 +45,9 @@ class CifAtom:
     fields: object
 
     def field(self, name):
-        return self.fields[name.lower()]
+        # Effective identities only: fields/receipts retain the actual source tags.
+        key = name.lower()
+        return self.fields[key if key in self.fields else IDENTITY_FALLBACKS[key]]
 
     @property
     def record(self):
@@ -152,7 +155,8 @@ def read_mmcif_source(data, *, expected_sha256):
                         "SOURCE_INVALID", "empty/control atom-site token unsupported")
                 fields[name] = CifValue(raw, value, missing)
             def f(name):
-                return fields[name.lower()]
+                key = name.lower()
+                return fields[key if key in fields else IDENTITY_FALLBACKS[key]]
             for name in ("group_PDB", "id", "type_symbol", "label_atom_id", "label_comp_id",
                          "label_asym_id", "label_entity_id", "auth_seq_id", "auth_comp_id",
                          "auth_asym_id", "auth_atom_id", "pdbx_PDB_model_num"):

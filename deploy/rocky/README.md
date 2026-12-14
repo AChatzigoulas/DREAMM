@@ -18,6 +18,11 @@ remains the owner's download-only update mechanism. Application links and the
 viewer origin are derived from the current request, so domain and IP access
 retain separate host-scoped sessions and the existing recovery-key mechanism.
 
+The shared mmCIF reader uses label atom/component identities when the respective
+author column is absent. Supplied author columns retain precedence and validation;
+original bytes, tags and raw fields remain unchanged in source evidence. This
+also applies to ModelCIF uploads and ensemble-frame projection.
+
 Phase 1 generalizes wCLQ input parsing to prepared residues with one selected
 alternate conformation. Atom duplicates, conflicting alternate states and
 missing/duplicate C-alpha identities remain errors; coordinates and occupancies
