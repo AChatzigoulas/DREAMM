@@ -12,6 +12,7 @@ $stage = $job['stage'] ?? match ($job['state']) {
   <p class="eyebrow"><?= escape($job['mode']) ?> · <?= escape(MODES[$job['mode']][1]) ?></p>
   <h1>Job status · <?= escape(jobLabel($job)) ?></h1>
   <p class="muted"><?= ($administrator ?? false) ? 'Administrative access requires authentication. This view does not grant user-session access.' : 'You can close this page and return using your job link and recovery key.' ?></p>
+  <p class="help">Download completed results within seven days, before they expire.</p>
 </div>
 <section class="card status-card" data-status="<?= $terminal ? '' : escape($base . '/status') ?>">
   <div class="status-title"><h2>Prediction progress</h2><span class="pill" data-state aria-live="polite"><?= escape(ucfirst($job['state'])) ?></span></div>

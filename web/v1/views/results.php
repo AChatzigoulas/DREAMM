@@ -76,6 +76,7 @@ foreach ($files->items() as $key => $item) {
 <p class="science-note">Computational predictions require experimental validation.</p>
 <section class="card data-card" aria-labelledby="exports">
   <h2 id="exports">Downloads</h2>
+  <p class="help">Download your results within seven days, before they expire.</p>
   <ul class="export-list"><li><a href="<?= escape(appUrl($base . '/analysis')) ?>">Analysis documentation</a><span>Method, profile and interpretation</span></li>
   <?php foreach ($files->items() as $key => $item): if ($key === 'analysis' || preg_match('/^(?:frame|predictions|residues|essa-raw)-\d{2}$/D', $key)) continue; ?>
     <li><a href="<?= escape(appUrl($base . '/files/' . $key)) ?>"><?= escape($item['label'] ?? $item['name']) ?></a><span><?= escape($item['name']) ?></span></li>
