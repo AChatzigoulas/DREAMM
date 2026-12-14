@@ -83,11 +83,18 @@ details p { margin: .4rem 0; }
 .warnings { padding-left: 1.2rem; color: var(--muted); }
 .warnings:empty, [data-failure]:empty { display: none; }
 .result-grid { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 1rem; margin: 1rem 0; }
-.result-workspace { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(270px, 1fr); gap: 1rem; margin: 1rem 0; align-items: start; }
+.result-workspace { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(350px, 1fr); gap: 1rem; margin: 1rem 0; align-items: start; }
 .result-count { margin: .6rem 0; font-size: 1.1rem; }
 .residue-card h2 { font-size: 1.35rem; }
 .residue-card .table-scroll { max-height: 580px; }
 .residue-card th { white-space: normal; }
+.residue-card table { table-layout: fixed; font-size: .82rem; }
+.residue-card th, .residue-card td { padding: .35rem .25rem; text-align: center; overflow-wrap: anywhere; white-space: normal; }
+.residue-card th[data-column=chain] { width: 14%; }
+.residue-card th[data-column=resnum] { width: 20%; }
+.residue-card th[data-column="Amino acid"] { width: 18%; }
+.residue-card th[data-column=broken_chain] { width: 26%; }
+.residue-card input[type=checkbox] { width: 18px; min-height: 18px; height: 18px; padding: 0; margin: 0; vertical-align: middle; accent-color: var(--teal); }
 .surface-control { display: inline-flex; gap: .45rem; align-items: center; margin: 0; }
 .surface-control input[type=checkbox] { width: 20px; min-height: 20px; height: 20px; accent-color: var(--teal); }
 .result-workspace .molecular-screen { height: clamp(400px, 48vw, 620px); }

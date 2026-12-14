@@ -77,7 +77,7 @@ foreach ($files->items() as $key => $item) {
 <section class="card data-card" aria-labelledby="exports">
   <h2 id="exports">Downloads</h2>
   <ul class="export-list"><li><a href="<?= escape(appUrl($base . '/analysis')) ?>">Analysis documentation</a><span>Method, profile and interpretation</span></li>
-  <?php foreach ($files->items() as $key => $item): if (preg_match('/^(?:frame|predictions|residues|essa-raw)-\d{2}$/D', $key)) continue; ?>
+  <?php foreach ($files->items() as $key => $item): if ($key === 'analysis' || preg_match('/^(?:frame|predictions|residues|essa-raw)-\d{2}$/D', $key)) continue; ?>
     <li><a href="<?= escape(appUrl($base . '/files/' . $key)) ?>"><?= escape($item['label'] ?? $item['name']) ?></a><span><?= escape($item['name']) ?></span></li>
   <?php endforeach; ?></ul>
   <details><summary>Conformation files and raw prediction tables</summary><ul class="export-list">

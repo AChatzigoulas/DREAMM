@@ -1,5 +1,5 @@
 """Privileged publication accepts only complete bounded regular-file candidates."""
-import hashlib,json,os
+import hashlib,json,os,zipfile
 from pathlib import Path
 import tempfile
 from types import SimpleNamespace
@@ -8,6 +8,38 @@ from unittest.mock import patch
 import publish as p
 
 class Publication(unittest.TestCase):
+    def test_complete_archives_include_downloads_without_duplicate_science(self):
+        for indexed in (False,True):
+            with self.subTest(ensemble=indexed),tempfile.TemporaryDirectory() as tmp:
+                root=Path(tmp);native=root/'native.zip';target=root/'complete.zip'
+                with zipfile.ZipFile(native,'w') as z:
+                    z.writestr('structures/frame-00.pdb',b'unchanged coordinates')
+                    z.writestr('raw-predictions.csv',b'unchanged predictions')
+                    if indexed:z.writestr('zip-members.json','{}')
+                extra={'structure.pdb':b'unchanged coordinates','viewer-map.json':b'{"frames":[]}',
+                       'DREAMM-analysis.txt':p.analysis_documentation('M3',{'frames':20}),
+                       'default/essa/frame-00.scores.json':b'[0.1,0.2]'}
+                p.complete_archive(native,target,extra)
+                with zipfile.ZipFile(target) as z:
+                    self.assertIsNone(z.testzip())
+                    self.assertNotIn('structure.pdb',z.namelist())
+                    self.assertEqual(z.read('structures/frame-00.pdb'),b'unchanged coordinates')
+                    self.assertEqual(z.read('raw-predictions.csv'),b'unchanged predictions')
+                    for name,raw in extra.items():
+                        if name!='structure.pdb':self.assertEqual(z.read(name),raw)
+                    if indexed:
+                        inventory=json.loads(z.read('zip-members.json'))
+                        self.assertEqual(set(inventory),set(z.namelist())-{'zip-members.json'})
+                        for name,row in inventory.items():
+                            self.assertEqual(row,{'bytes':len(z.read(name)),'sha256':hashlib.sha256(z.read(name)).hexdigest()})
+
+    def test_complete_archive_rejects_unsafe_or_conflicting_entries(self):
+        for bad in ('../outside','viewer-map.json'):
+            with self.subTest(entry=bad),tempfile.TemporaryDirectory() as tmp:
+                root=Path(tmp);native=root/'native.zip'
+                with zipfile.ZipFile(native,'w') as z:z.writestr(bad,b'old')
+                with self.assertRaises(AssertionError):p.complete_archive(native,root/'complete.zip',{'viewer-map.json':b'new'})
+
     def test_explicit_mmcif_null_marker_and_pdb_literal_are_distinct(self):
         loc={'chain':'A','resnum':'34','insertion':' '}
         source={'auth_chain':'A','auth_seq':'34','insertion_raw':'?','label_chain':'A'}

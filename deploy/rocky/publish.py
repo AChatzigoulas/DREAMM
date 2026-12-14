@@ -15,6 +15,48 @@ import zipfile
 PYTHON='/extra/deployment/runtime-v1.1/runtime/tree/science/bin/python3.14'
 
 
+def analysis_documentation(mode, summary):
+    text='DREAMM analysis documentation\n\nWorkflow: '+mode+'\n'
+    for field,label in [('method','Scientific method/profile'),('frames','Analysis frames'),
+                        ('reference_outcome','Reference calculation'),('ensemble_outcome','Ensemble calculation')]:
+        if field in summary:text+=label+': '+str(summary[field])+'\n'
+    text+='\nThe membrane classifier is applied once to the reference/first conformation.\n'
+    text+='Raw labels and final membrane-penetrating residue calls are distinct.\n'
+    text+='Terminal/gap flags identify residues requiring particular caution.\n'
+    text+='Ensemble occurrence is a conformation count, not thermodynamic occupancy.\n'
+    text+='P2Rank scores/probabilities do not establish ligand affinity or experimental binding.\n'
+    text+='Conservation and ESSA retain the definitions recorded in the complete scientific archive.\n'
+    text+='The archive includes the scientific tables, structures, visualization scripts and viewer mapping.\n'
+    return text.encode()
+
+
+def complete_archive(archive, destination, extra):
+    """Preserve native scientific files; add absent user outputs without duplicates."""
+    index={};signatures=set()
+    with zipfile.ZipFile(archive) as source,zipfile.ZipFile(destination,'x',compression=zipfile.ZIP_DEFLATED) as out:
+        names=source.namelist();assert len(names)==len(set(names))
+        for item in source.infolist():
+            parts=item.filename.split('/')
+            assert not item.filename.startswith('/') and '\\' not in item.filename and '..' not in parts
+            assert stat.S_IFMT(item.external_attr>>16)!=stat.S_IFLNK
+            if item.filename=='zip-members.json':continue
+            checksum=hashlib.sha256();count=0
+            with source.open(item) as src,out.open(item,'w') as dst:
+                for block in iter(lambda:src.read(1024**2),b''):
+                    count+=len(block);checksum.update(block);dst.write(block)
+            assert count==item.file_size
+            index[item.filename]={'bytes':count,'sha256':checksum.hexdigest()}
+            signatures.add(checksum.hexdigest())
+        for name,raw in extra.items():
+            assert not name.startswith('/') and '\\' not in name and '..' not in name.split('/')
+            pin=hashlib.sha256(raw).hexdigest()
+            if name in index:
+                assert index[name]=={'bytes':len(raw),'sha256':pin};continue
+            if pin in signatures:continue
+            out.writestr(name,raw);index[name]={'bytes':len(raw),'sha256':pin};signatures.add(pin)
+        if 'zip-members.json' in names:out.writestr('zip-members.json',json.dumps(index,sort_keys=True,separators=(',',':')))
+
+
 def viewer_membrane(raw, adapter):
     """Translate exported author labels using the explicit prepared mapping."""
     bound={}
@@ -84,7 +126,7 @@ def publish(directory, published, job, attempt):
         v=os.statvfs(published)
         if sum(row['bytes'] for row in artifacts.values())+1024**2>v.f_bfree*v.f_frsize-5*1024**3:
             raise ValueError('Insufficient publication capacity above the protected 5 GiB reserve; completed science retained')
-        parent=published/job;parent.mkdir(mode=0o750)
+        parent=published/job;parent.mkdir(mode=0o750,exist_ok=True)
         nonce=secrets.token_hex(16);pending=parent/('.'+nonce+'.pending');pending.mkdir(mode=0o750)
         import grp
         group=grp.getgrnam('apache').gr_gid
@@ -142,13 +184,19 @@ def build(directory, published, job, attempt):
 
     def add_archive(archive,name):
         assert archive.stat().st_size<=512*1024**2
+        extra={row['name']:(pending/row['name']).read_bytes() for row in artifacts.values()}
+        if mode not in ('M1','M2'):
+            for path in sorted(archive.parent.glob('essa-frame-*.pdb.scores.json')):
+                assert path.is_file() and not path.is_symlink() and path.stat().st_size<=512*1024**2
+                extra['default/essa/'+path.name]=path.read_bytes()
+        destination=pending/name
+        complete_archive(archive,destination,extra)
         checksum=hashlib.sha256()
-        with archive.open('rb') as source,(pending/name).open('xb') as destination:
+        with destination.open('rb') as source:
             for block in iter(lambda:source.read(1024**2),b''):
                 checksum.update(block)
-                destination.write(block)
         artifacts['archive']={'name':name,'role':'archive','label':'Complete scientific results',
-                              'bytes':archive.stat().st_size,'sha256':checksum.hexdigest()}
+                              'bytes':destination.stat().st_size,'sha256':checksum.hexdigest()}
 
     mode=request['spec']['mode']
     if mode in ('M1','M2'):
@@ -167,7 +215,6 @@ def build(directory, published, job, attempt):
         add('frame-00','structure.pdb','structure','Reference structure',frame)
         add('membrane','membrane.csv','membrane','Membrane residue predictions',membrane)
         add('visualization','view.pml','visualization','PyMOL visualization',(exports/'view.pml').read_bytes())
-        add_archive(archive,'DREAMM-results.zip')
     else:
         archive=output/'attempt/results/DREAMM-ensemble.zip'
         with zipfile.ZipFile(archive) as z:
@@ -219,8 +266,9 @@ def build(directory, published, job, attempt):
                  'frames':len(frame_data),'reference_outcome':str(reference['membrane_calls'])+' retained membrane calls',
                  'ensemble_outcome':'Positive · '+str(len(profile['sites']))+' ranked sites' if profile['sites'] else 'No eligible interface sites',
                  'method':'P2Rank 2.5.1 default; original DREAMM ensemble analysis'}
-        add_archive(archive,'DREAMM-ensemble.zip')
     add('viewer-map','viewer-map.json','viewer-map','Verified structure and selection map',json.dumps(scene,separators=(',',':')).encode())
+    add('analysis','DREAMM-analysis.txt','summary','Analysis documentation',analysis_documentation(mode,summary))
+    add_archive(archive,'DREAMM-results.zip' if mode in ('M1','M2') else 'DREAMM-ensemble.zip')
     with (pending/'manifest.json').open('x') as out:
         json.dump({'schema':'dreamm-web-result/1','summary':summary,'artifacts':artifacts},out,separators=(',',':'))
         out.flush();os.fsync(out.fileno())

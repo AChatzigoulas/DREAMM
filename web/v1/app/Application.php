@@ -340,6 +340,10 @@ function dispatch(JobQueue $queue, string $root, bool $preview, int $maxModels, 
             'title' => (in_array($status['mode'], ['M1', 'M2'], true) ? 'Membrane-penetrating residues' : 'Membrane-interface pockets') . ' — ' . jobLabel($status),
             'molecularViewer' => $molecularViewer]);
     } elseif ($section === 'analysis') {
+        if (isset($files->items()['analysis'])) {
+            deliver($files, 'analysis', false);
+            return;
+        }
         $summary = $files->summary();
         $text = "DREAMM analysis documentation\n\nWorkflow: " . $status['mode'] . "\n";
         foreach (['method' => 'Scientific method/profile', 'frames' => 'Analysis frames',

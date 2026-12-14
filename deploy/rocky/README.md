@@ -895,6 +895,19 @@ connect boolean or permissive domain is enabled.
 
 ## Retention and recovery
 
+Published complete-results ZIPs include all individually downloadable scientific
+artifacts, `DREAMM-analysis.txt`, `viewer-map.json`, and computed per-frame ESSA
+score JSON files under `default/essa/`. Existing native archive members remain
+unchanged; matching standalone downloads are not duplicated. The ensemble
+`zip-members.json` inventory covers the expanded archive. Publication parsing
+and ZIP composition remain inside the unprivileged job unit. The native CLI
+exports and scientific calculations are unchanged.
+
+The shared results template uses compact prediction checkboxes and wrapped,
+fixed-layout columns, including the terminal/gap flag, in public and authorized
+administrative views. Desktop/mobile browser checks cover table width and
+existing residue, site and conformation selection.
+
 Terminal web jobs, their publications and inactive sessions expire after seven days. Unreferenced
 uploads expire after two days. The retention code covers only this deployment's
 job/upload roots. Retained qualification evidence, the source database, runtime
