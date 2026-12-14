@@ -30,3 +30,10 @@
   permissions or privileged execution. Administration pages start no session or
   analytics cookie. IP-based analytics are disabled; anonymous long-term rollups
   contain no job IDs, filenames, IPs, structures or access tokens.
+- Retained IDs link to the same Classic status/results templates under
+  `/admin/jobs/<id>`. Every status, structure, viewer-map and download request
+  retains Apache administration authentication and the PHP `REMOTE_USER` guard.
+  The private socket's fixed `admin_status` operation returns no job capabilities;
+  no user-session grant is created and no recovery key is rendered. Ordinary
+  `/jobs/<id>` routes still require the user's capability, including after an
+  admin visit. Expired/deleted jobs remain unavailable to administrators.

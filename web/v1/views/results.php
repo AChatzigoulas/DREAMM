@@ -1,5 +1,5 @@
 <?php
-$base = '/jobs/' . $job['id'];
+$base = (($administrator ?? false) ? '/admin' : '') . '/jobs/' . $job['id'];
 $summary = $files->summary();
 $ensemble = !in_array($job['mode'], ['M1', 'M2'], true);
 $groups = ['membrane' => 'Predicted membrane-penetrating residues', 'pockets' => 'Membrane-interface pockets',

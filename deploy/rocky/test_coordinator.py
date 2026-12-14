@@ -60,6 +60,18 @@ class Contract(unittest.TestCase):
         self.assertEqual(self.status(first['id'])['job']['queue_position'],1)
         self.assertEqual(self.status(first['id'])['job']['state'],'queued')
 
+    def test_admin_status_is_distinct_from_user_capabilities_and_expires_with_job(self):
+        job=self.submit({'mode':'M1','structure_id':'1RLW','auth_chains':[]})['id']
+        self.assertEqual(self.status(job,'c'*64),{'error':'not_found'})
+        body={'schema':c.SCHEMA,'operation':'admin_status','id':job}
+        result=c.request(body);self.assertEqual(result['job']['id'],job)
+        self.assertNotIn('capability',json.dumps(result));self.assertNotIn('request',result['job'])
+        for invalid in ({**body,'capability':self.cap}, {'schema':c.SCHEMA,'operation':'status','id':job,'administrator':True}):
+            with self.assertRaises(ValueError):c.request(invalid)
+        self.assertEqual(c.request({**body,'id':'../secret'}),{'error':'not_found'})
+        with c.connect() as db:db.execute('DELETE FROM jobs WHERE id=?',(job,))
+        self.assertEqual(c.request(body),{'error':'not_found'})
+
     def test_upload_must_bind_to_the_submission_capability(self):
         sha='d'*64
         upload=hmac.new(self.cap.encode(),sha.encode(),hashlib.sha256).hexdigest()[:32]

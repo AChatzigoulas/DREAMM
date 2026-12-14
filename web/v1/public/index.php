@@ -42,7 +42,7 @@ try {
         throw new RuntimeException('Deployment must configure an upload model limit.');
     }
     if (str_starts_with($path, '/admin')) {
-        dispatchAdmin($path, new CoordinatorQueue((string) getenv('DREAMM_QUEUE_SOCKET')));
+        dispatchAdmin($path, new CoordinatorQueue((string) getenv('DREAMM_QUEUE_SOCKET')), $root, $maxModels);
         return;
     }
     openSession($preview, $root);

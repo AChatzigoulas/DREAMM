@@ -1,5 +1,5 @@
 <?php
-$base = '/jobs/' . $job['id'];
+$base = (($administrator ?? false) ? '/admin' : '') . '/jobs/' . $job['id'];
 $terminal = in_array($job['state'], ['succeeded', 'failed', 'cancelled'], true);
 $stage = $job['stage'] ?? match ($job['state']) {
     'queued' => 'Queued — awaiting worker status',
@@ -11,7 +11,7 @@ $stage = $job['stage'] ?? match ($job['state']) {
 <div class="page-head">
   <p class="eyebrow"><?= escape($job['mode']) ?> · <?= escape(MODES[$job['mode']][1]) ?></p>
   <h1>Job status · <?= escape(jobLabel($job)) ?></h1>
-  <p class="muted">You can close this page and return using your job link and recovery key.</p>
+  <p class="muted"><?= ($administrator ?? false) ? 'Administrative access requires authentication. This view does not grant user-session access.' : 'You can close this page and return using your job link and recovery key.' ?></p>
 </div>
 <section class="card status-card" data-status="<?= $terminal ? '' : escape($base . '/status') ?>">
   <div class="status-title"><h2>Prediction progress</h2><span class="pill" data-state aria-live="polite"><?= escape(ucfirst($job['state'])) ?></span></div>
@@ -28,8 +28,8 @@ $stage = $job['stage'] ?? match ($job['state']) {
     <a class="primary" data-results href="<?= escape(appUrl($base . '/results')) ?>" <?= ($job['results_ready'] ?? false) ? '' : 'hidden' ?>>View results</a>
     <a class="secondary" href="<?= escape(appUrl($base)) ?>">Refresh status</a>
   </p>
-  <details class="key"><summary>Save your private recovery key</summary>
+  <?php if ($key !== null): ?><details class="key"><summary>Save your private recovery key</summary>
     <p>Anyone with this key can access the job. Keep it private.</p>
     <code><?= escape($key) ?></code>
-  </details>
+  </details><?php endif; ?>
 </section>

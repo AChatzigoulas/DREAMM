@@ -71,6 +71,11 @@ or grants access to another user's result capability. No administrative link or
 interface switch is added to the public navigation. PHP does not read the queue
 database, scientific directories, system logs or privileged commands directly.
 It requests fixed, bounded read-only reports over the existing coordinator socket.
+Retained Job IDs open the existing Classic pages in a new tab under
+`/admin/jobs/<id>` (or `/results` for completed jobs). This read-only administrator
+path keeps authentication on status polling, viewer data and downloads, renders
+no recovery key and grants no access to the ordinary user session. Public
+`/jobs/<id>` authorization and seven-day expiry remain unchanged.
 
 Jobs reporting supports UTC day/week/month/year/all-time/custom date ranges,
 aggregate CSV, daily/monthly charts and paginated retained history. Each queue job

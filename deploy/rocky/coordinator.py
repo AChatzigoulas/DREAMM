@@ -163,7 +163,8 @@ def request(body):
             raise ValueError('invalid report options')
         with connect() as db:
             return {'report':administration.jobs(db,body['options'],lambda job:upload_failure(JOBS/job) or preparation_failure(JOBS/job,diagnostic=True))}
-    access=token_hash(body.get('capability'))
+    administrative=operation=='admin_status'
+    access=None if administrative else token_hash(body.get('capability'))
     if operation=='submit':
         if set(body)!={'schema','operation','capability','request','spec'}:
             raise ValueError('unexpected submission fields')
@@ -188,13 +189,14 @@ def request(body):
             db.execute('INSERT INTO jobs(id,capability,request,spec,state,created) VALUES(?,?,?,?,?,?)',
                        (job,access,key,spec,'queued',int(time.time())))
             return {'id':job}
-    if operation!='status' or set(body)!={'schema','operation','id','capability'}:
+    expected={'schema','operation','id'} if administrative else {'schema','operation','id','capability'}
+    if operation not in ('status','admin_status') or set(body)!=expected:
         raise ValueError('unsupported request')
     if not isinstance(body['id'],str) or not ID.fullmatch(body['id']):
         return {'error':'not_found'}
     with connect() as db:
         row=db.execute('SELECT * FROM jobs WHERE id=?',(body['id'],)).fetchone()
-        if not row or not hmac.compare_digest(row['capability'],access):
+        if not row or not administrative and not hmac.compare_digest(row['capability'],access):
             return {'error':'not_found'}
         spec=json.loads(row['spec'])
         position=db.execute("SELECT count(*) FROM jobs WHERE state='queued' AND rowid<=(SELECT rowid FROM jobs WHERE id=?)",

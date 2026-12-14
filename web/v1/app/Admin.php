@@ -33,7 +33,7 @@ function adminChart(array $values, string $caption): void
     echo '</div></details>';
 }
 
-function dispatchAdmin(string $path, CoordinatorQueue $queue): void
+function dispatchAdmin(string $path, CoordinatorQueue $queue, string $root, int $maxModels): void
 {
     // REMOTE_USER comes from Apache authentication, never an HTTP header or query field.
     if (!is_string($_SERVER['REMOTE_USER'] ?? null) || $_SERVER['REMOTE_USER'] === '') {
@@ -43,6 +43,10 @@ function dispatchAdmin(string $path, CoordinatorQueue $queue): void
         header('Allow: GET'); throw new HttpError(405, 'Administration is read-only.');
     }
     unset($_GET['ui']);
+    if (str_starts_with($path, '/admin/jobs/')) {
+        dispatch($queue, $root, false, $maxModels, true);
+        return;
+    }
     if ($path === '/admin/system') {
         if ($_GET) throw new HttpError(400, 'This report takes no parameters.');
         render('admin-system', ['system' => $queue->administration('admin_system'), 'title' => 'System health', 'preview' => false]);

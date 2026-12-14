@@ -76,10 +76,13 @@ final class CoordinatorQueue implements JobQueue
         if (!is_string($_SERVER['REMOTE_USER'] ?? null) || $_SERVER['REMOTE_USER'] === '') {
             throw new QueueUnavailable();
         }
-        if (!in_array($operation, ['admin_jobs', 'admin_system'], true)) throw new QueueUnavailable();
-        $reply = $this->call($operation, $operation === 'admin_jobs' ? ['options' => $options] : []);
-        $key = $operation === 'admin_jobs' ? 'report' : 'system';
+        if (!in_array($operation, ['admin_jobs', 'admin_system', 'admin_status'], true)) throw new QueueUnavailable();
+        if ($operation === 'admin_status' && (array_keys($options) !== ['id'] || !jobId($options['id']))) throw new QueueUnavailable();
+        $reply = $this->call($operation, $operation === 'admin_jobs' ? ['options' => $options] : ($operation === 'admin_status' ? $options : []));
+        if ($operation === 'admin_status' && ($reply['error'] ?? null) === 'not_found') return [];
+        $key = match ($operation) { 'admin_jobs' => 'report', 'admin_system' => 'system', default => 'job' };
         if (!is_array($reply[$key] ?? null)) throw new QueueUnavailable();
+        if ($operation === 'admin_status' && ($reply['job']['id'] ?? null) !== $options['id']) throw new QueueUnavailable();
         return $reply[$key];
     }
 }

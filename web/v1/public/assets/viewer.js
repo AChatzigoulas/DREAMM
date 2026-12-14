@@ -418,7 +418,7 @@ async function startMolecularViewer(panel) {
   }
 
   try {
-    if (!/^\/jobs\/[a-f0-9]{32}$/.test(base)) throw new Error('Invalid result route');
+    if (!/^\/(?:admin\/)?jobs\/[a-f0-9]{32}$/.test(base)) throw new Error('Invalid result route');
     const bytes = await fetchResult(`${base}/viewer-map`, 8 * 1024 * 1024);
     validateMap(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)));
     shortlist();

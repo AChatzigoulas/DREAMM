@@ -44,7 +44,7 @@
 <section class="card"><h2>Retained job history</h2><p>Detailed jobs, structures, filenames and scientific logs are retained for seven days after completion. This administration view does not grant result-session access or expose recovery keys.</p>
   <div class="table-scroll"><table><thead><tr><th>Job ID</th><th>Submitted (UTC)</th><th>Input</th><th>Mode</th><th>Status</th><th>Queue wait</th><th>Execution</th><th>Attempts</th><th>Failure diagnostic</th></tr></thead><tbody>
   <?php foreach ($report['history'] as $job): ?><tr>
-    <td><code><?= escape($job['id']) ?></code></td><td><?= escape(adminTime($job['created'])) ?></td><td><?= escape($job['label']) ?></td>
+    <td><a href="/admin/jobs/<?= escape($job['id']) ?><?= $job['state'] === 'succeeded' ? '/results' : '' ?>" target="_blank" rel="noopener noreferrer" title="Open Classic <?= $job['state'] === 'succeeded' ? 'results' : 'status' ?> in a new tab"><code><?= escape($job['id']) ?></code></a></td><td><?= escape(adminTime($job['created'])) ?></td><td><?= escape($job['label']) ?></td>
     <td><?= escape($job['mode']) ?></td><td><?= escape($job['state']) ?></td><td><?= adminSeconds($job['queue_seconds']) ?></td><td><?= adminSeconds($job['execution_seconds']) ?><?= $job['state'] === 'running' ? ' (so far)' : '' ?><?php if ($job['execution_seconds'] === null && $job['known_execution_seconds'] > 0): ?> · <?= adminSeconds($job['known_execution_seconds']) ?> recorded<?php endif; ?></td><td><?= (int) $job['attempts'] ?><?= $job['attempts_complete'] ? '' : '+' ?></td><td class="admin-diagnostic"><?= escape($job['failure'] ?? '—') ?></td>
   </tr><?php endforeach; ?>
   <?php if (!$report['history']): ?><tr><td colspan="9">No retained jobs match these filters.</td></tr><?php endif; ?>

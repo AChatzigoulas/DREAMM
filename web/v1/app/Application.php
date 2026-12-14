@@ -197,9 +197,10 @@ function publishedFiles(array $job, string $root, bool $preview, string $id): Re
     return new ResultFiles(privateDirectory($directory));
 }
 
-function dispatch(JobQueue $queue, string $root, bool $preview, int $maxModels): void
+function dispatch(JobQueue $queue, string $root, bool $preview, int $maxModels, bool $administrator = false): void
 {
     $path = explode('?', $_SERVER['REQUEST_URI'] ?? '/', 2)[0];
+    if ($administrator) $path = substr($path, strlen('/admin'));
     $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
     $legacy = ['/upload.php', '/upload2.php', '/upload3.php', '/upload4.php', '/upload5.php'];
     if ($method === 'POST' && in_array($path, ['/submit', '/example', ...$legacy], true)) {
@@ -299,11 +300,13 @@ function dispatch(JobQueue $queue, string $root, bool $preview, int $maxModels):
         throw new HttpError(404, 'Page not found.');
     }
     $id = $match[1];
-    $token = $_SESSION['jobs'][$id] ?? null;
-    session_write_close();
-    $job = validCapability($token) ? $queue->status($id, $token) : null;
+    $token = $administrator ? null : ($_SESSION['jobs'][$id] ?? null);
+    if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
+    $job = $administrator && $queue instanceof CoordinatorQueue
+        ? ($queue->administration('admin_status', ['id' => $id]) ?: null)
+        : (validCapability($token) ? $queue->status($id, $token) : null);
     if ($job === null) {
-        throw new HttpError(404, 'Job unavailable in this session. Use your recovery key to regain access.');
+        throw new HttpError(404, $administrator ? 'This retained job is unavailable or has expired.' : 'Job unavailable in this session. Use your recovery key to regain access.');
     }
     $status = cleanStatus($job);
     $section = $match[2] ?? '';
@@ -320,7 +323,7 @@ function dispatch(JobQueue $queue, string $root, bool $preview, int $maxModels):
         return;
     }
     if ($section === '') {
-        render('status', ['job' => $status, 'preview' => $preview, 'key' => $id . '.' . $token,
+        render('status', ['job' => $status, 'preview' => $preview, 'key' => $administrator ? null : $id . '.' . $token, 'administrator' => $administrator,
             'title' => 'Job status — ' . jobLabel($status)]);
         return;
     }
@@ -333,7 +336,7 @@ function dispatch(JobQueue $queue, string $root, bool $preview, int $maxModels):
         if ($molecularViewer) {
             headersForApp(true);
         }
-        render('results', ['job' => $status, 'files' => $files, 'preview' => $preview,
+        render('results', ['job' => $status, 'files' => $files, 'preview' => $preview, 'administrator' => $administrator,
             'title' => (in_array($status['mode'], ['M1', 'M2'], true) ? 'Membrane-penetrating residues' : 'Membrane-interface pockets') . ' — ' . jobLabel($status),
             'molecularViewer' => $molecularViewer]);
     } elseif ($section === 'analysis') {
