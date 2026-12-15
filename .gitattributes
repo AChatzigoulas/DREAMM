@@ -1,5 +1,12 @@
 # New application code has the same line endings on every platform.
 .gitattributes text eol=lf
+/.gitignore text eol=lf
+/README.md text eol=lf
+/DEVELOPERS.md text eol=lf
+/USAGE.md text eol=lf
+/CHANGELOG.md text eol=lf
+/RELEASE_NOTES_v1.1.md text eol=lf
+/THIRD_PARTY_NOTICES.md text eol=lf
 LICENSE text eol=lf
 runtime/*.json text eol=lf
 runtime/julia/*.toml text eol=lf

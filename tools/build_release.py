@@ -1,33 +1,35 @@
-"""Build the source-only review archive from explicit, bounded project paths."""
+"""Build the curated v1.1 source archive from tracked project files."""
 import argparse
 import hashlib
 from pathlib import Path
+import subprocess
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 ROOT_FILES = ('README.md', 'INSTALL.md', 'USAGE.md', 'LICENSE', 'install.sh', 'build.py', 'core-sources.json',
-              'DEVELOPERS.md','THIRD_PARTY_NOTICES.md','RELEASE_NOTES_v1.1.md',
+              'DEVELOPERS.md','THIRD_PARTY_NOTICES.md','RELEASE_NOTES_v1.1.md','CHANGELOG.md',
               '.gitattributes', '.gitignore')
 AREAS = {'src': {'.py', '.json', '.tsv', '.jl'}, 'tools': {'.py'}, 'tests': {'.py'},
-         'runtime': {'.json', '.toml'}, 'java/src': {'.java'}, 'examples/1rlw': {'.pdb', '.cif', '.json'}}
-DEVELOPMENT_ONLY = {
-    'runtime/components-linux-64.json', 'runtime/protdcal-java21-candidate.json',
-    'tools/stage_1rlw.py', 'tools/sync_cores.py', 'tests/test_reference_seed.py',
-}
+         'runtime': {'.json', '.toml'}, 'java/src': {'.java'}, 'examples/1rlw': {'.pdb', '.cif', '.json'},
+         'deploy/rocky': {'.py','.md','.sh','.conf','.service','.timer','.slice','.te','.txt'},
+         'web/v1': {'.php','.py','.js','.mjs','.css','.svg','.md','.json','.sql','.example'}}
 
 
 def build(target):
+    tracked = {name for name in subprocess.check_output(
+        ['git', '-C', str(ROOT), 'ls-files', '-z']).decode('utf-8').split('\0') if name}
     files = [ROOT / name for name in ROOT_FILES]
     for directory, suffixes in AREAS.items():
-        files.extend(p for p in (ROOT / directory).rglob('*') if p.suffix in suffixes)
+        files.extend(ROOT / name for name in tracked if name.startswith(directory+'/')
+                     and (Path(name).suffix in suffixes or name.endswith('/LICENSE')))
     entries = {}
     for path in sorted(files):
         rel = path.relative_to(ROOT)
-        if rel.as_posix() in DEVELOPMENT_ONLY:
-            continue
+        maximum = 8*1024**2 if rel.as_posix() == 'web/v1/public/assets/molstar-5.13.0/molstar.js' else 1024**2
         if (any(part.startswith('.') for part in rel.parts[1:]) or not path.is_file() or
                 any(p.is_symlink() for p in [path, *path.parents] if p != ROOT.parent) or
-                not path.resolve().is_relative_to(ROOT.resolve()) or path.stat().st_size > 1024**2):
+                not path.resolve().is_relative_to(ROOT.resolve()) or path.stat().st_size > maximum or
+                rel.as_posix() not in tracked):
             raise ValueError(f'Unexpected source archive member: {rel}')
         raw = path.read_bytes()
         if b'\0' in raw:

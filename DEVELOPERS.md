@@ -15,7 +15,7 @@
 
 Ordinary `dreamm run -i` reads the installed configuration, acquires or reads coordinates, and runs a scientific process group for each reference or ensemble phase. It supports selected or all protein chains, with optional local resource preferences. Local memory and scratch checks use sampling. Standalone qualification applies to trusted local input.
 
-The retained [bounded supervisor](src/dreamm/local.py), [isolated entry point](src/dreamm/local_entry.py), [scientific admission](src/dreamm/worker.py), [coordinator client](src/dreamm/coordinator.py) and [submission receipts](src/dreamm/jobs.py) are separate integration components. The explicit bounded-worker CLI route requires the frozen M1 1RLW case, delegated cgroups, supported bubblewrap, and its original fixed resource admission. The coordinator client also rejects M5 singleton submissions, although standalone M5 accepts `--additional 1`. These components and their transport tests are not qualification of a public DREAMM deployment on Rocky Linux 9.
+The retained [bounded supervisor](src/dreamm/local.py), [isolated entry point](src/dreamm/local_entry.py), [scientific admission](src/dreamm/worker.py), [coordinator client](src/dreamm/coordinator.py) and [submission receipts](src/dreamm/jobs.py) are separate integration components. The explicit bounded-worker CLI route requires the frozen M1 1RLW case, delegated cgroups, supported bubblewrap, and its original fixed resource admission. The coordinator client also rejects M5 singleton submissions, although standalone M5 accepts `--additional 1`. They are not the current production scheduler. The deployed [Rocky coordinator and worker](deploy/rocky/README.md) use the installed standalone runtime in systemd isolation, with native M1–M5 acceptance recorded separately.
 
 ## Scientific safeguards and evidence
 
@@ -41,4 +41,41 @@ The retained [bounded supervisor](src/dreamm/local.py), [isolated entry point](s
 
 On Ubuntu 22.04 under WSL2, qualification used a fresh non-root basic prefix and upgraded it to full. The scientific controls include M1/M2 reference predictions, a two-chain M2 input with duplicate residue numbers and insertion B:11A, the 20-frame 2KS4 M3/M4 ensemble, a single-model M4 and 1RLW M5 analyses with two and three total frames. Some integrations reused verified reference or stage outputs. Platform and method qualification applies to the cases exercised.
 
+The Rocky Linux 9.9 Full installation and native M1–M5 executions were also completed, including a fresh HHblits search, classifier/call/flag comparisons and authorized result retrieval. The bzip2 SONAME compatibility prerequisite is documented in [INSTALL.md](INSTALL.md#tested-platforms). Subsequent focused fixes cover charge/residue correspondence, selected alternate conformations, ModelCIF identities and complete exports. This is retained evidence, not a new scientific run for release packaging.
+
 In a focused 1RLW M2 check, a fresh HHblits search on the verified database on ext4 and recomputed Conservation gave the same 95 eligible raw labels and all seven final calls and flags, with the other features reused. Conservation differed at 122 of 126 query positions (maximum absolute difference 0.00451). Preserve those distinctions when reporting repeatability.
+
+
+## Repository and distribution layout
+
+`src/`, `java/`, `runtime/`, `tools/`, `tests/` and `examples/` contain the standalone application, its dependencies' identities, installers and tests. `web/v1/` and `deploy/rocky/` are separately deployed server components; the standalone installer does not configure Apache, PHP, systemd or the public queue.
+
+The legacy `dreamm/` and `data/` trees and all existing Git history remain intact. Some scientific assets are read from their original historical commit. Do not remove historical Git objects or use a shallow clone for installation. The public example is 1RLW; private job records and retained research evidence are not release assets. Some frontend replay tests need a separately held evidence workspace and are not an install prerequisite.
+
+`python3 tools/build_release.py --output dist/DREAMM-v1.1-source.zip` packages only tracked files in the curated source areas, including the web source and Mol* notice. `python3 build.py --output dist/DREAMM-v1.1.pyz` builds the matching CLI. Both commands refuse to overwrite an existing artifact. The source archive includes per-file `SHA256SUMS`; publish a second checksum file for the release assets. Keep the corresponding source available whenever distributing the zipapp.
+
+## Publication procedure
+
+The prepared documentation targets the `v1.1` tag. The tag and GitHub release do not exist until the owner authorizes publication. Complete the third-party distribution gate in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md#release-gate) first. Use a clean publication clone so existing development worktrees are not disturbed. After approval, substitute the local reviewed checkout and asset directory:
+
+```sh
+git clone https://github.com/AChatzigoulas/DREAMM.git DREAMM-publish
+cd DREAMM-publish
+git fetch origin --tags
+git fetch /path/to/reviewed-checkout codex/release-v11-preparation
+git switch -c release-v11-approved FETCH_HEAD
+git merge-base --is-ancestor origin/dev release-v11-approved
+git merge-base --is-ancestor origin/main release-v11-approved
+git switch dev
+git merge --ff-only release-v11-approved
+git switch main
+git merge --ff-only dev
+git push --atomic origin dev main
+git tag -a v1.1 -m "DREAMM v1.1"
+git push origin v1.1
+gh release create v1.1 /path/to/assets/DREAMM-v1.1-source.zip /path/to/assets/DREAMM-v1.1.pyz /path/to/assets/DREAMM-v1.1-manual.pdf /path/to/assets/DREAMM-v1.1-tutorial.mp4 /path/to/assets/SHA256SUMS --verify-tag --draft --title "DREAMM v1.1" --notes-file RELEASE_NOTES_v1.1.md
+# Review the draft, then publish the normal stable release:
+gh release edit v1.1 --draft=false
+```
+
+Verify the approved commit before pushing and the remote `dev`, `main` and tag afterward. Stop if either fast-forward check fails or `v1.1` already exists. Never force-push, retag `v1.0`, replace legacy files or rewrite history. GitHub's automatic archives carry the full tagged tree and its licensing implications.

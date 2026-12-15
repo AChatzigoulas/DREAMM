@@ -20,10 +20,10 @@ Run DREAMM’s installer as your own user.
 
 ## Install and run your first prediction
 
-Use a full Git clone of the `dev` branch for v1.1. The default branch contains the historical version. When testing a review branch, substitute its name for `dev` in the clone command.
+Use a full Git clone of the stable `v1.1` tag, including history. The installer locates the original scientific assets automatically.
 
 ```sh
-git clone --branch dev https://github.com/AChatzigoulas/DREAMM.git
+git clone --branch v1.1 https://github.com/AChatzigoulas/DREAMM.git
 cd DREAMM
 ./install.sh
 ```
@@ -56,7 +56,7 @@ If allocating disk in whole GiB, allow at least **124 GiB free** for a fresh dat
 | Symptom | What to do |
 | --- | --- |
 | Missing MSMS or archive mismatch | Download the Linux x86-64 archive from the official release linked above and keep its filename intact. The installer accepts the two revisions in the [native lock](runtime/trusted-native.json). |
-| Missing compiler, failed native build or shared library error | Check the named tool or library on the host. Use a compatible Linux build environment. The tested platform is listed below. |
+| Missing compiler, failed native build or shared library error | Check the named tool or library on the host. Use a compatible Linux build environment. The tested platforms and Rocky-specific bzip2 requirement are listed below. |
 | Database verification failed | Select the directory that directly contains the exact 2018_08 files and their symbolic links. Keep download archives and unrelated files outside that directory. |
 | Julia package acquisition failed during full setup | Check HTTPS connectivity to Julia’s package server and artifact sources. The installation directory’s `julia-install/stderr` records the underlying error. An archive cache alone cannot supply a fresh Julia depot. |
 | Missing or unreadable text in M5 plots | ExProSE uses Julia’s bundled Fontconfig library. It still needs a discoverable font with the label glyphs. An offline test rendered the labels with the Ubuntu font family alone. If text is missing, make a suitable font available to the renderer. DejaVu is one option. |
@@ -83,6 +83,13 @@ An SSD can improve HHblits database access. Under WSL, a native Linux filesystem
 
 The default overall deadline is five hours. For longer runs, use `--timeout SECONDS` and, where needed, `--stage-timeout STAGE=SECONDS` (for example, `hhblits`, `generation`, `p2rank` or `essa`). See `dreamm run --help` for local resource options. For reuse of a completed reference or generated ensemble, see `dreamm export-reference --help` and `dreamm export-generation --help`.
 
-## Tested platform
+## Tested platforms
 
-The installation evidence covers **Ubuntu 22.04 on WSL2 (x86-64, glibc 2.35)**, including a fresh non-root basic installation followed by a full upgrade. Rocky Linux 9 and other distributions remain unqualified. See the [scientific validation scope](DEVELOPERS.md#standalone-validation) for what was exercised.
+| Environment | Scope and prerequisites |
+| --- | --- |
+| Ubuntu 22.04 under WSL2, x86-64, glibc 2.35 | Fresh non-root basic installation, full upgrade and accepted M1–M5 execution evidence. |
+| Rocky Linux 9.9, x86-64, glibc 2.34 | Full installation and native M1–M5 web-to-worker execution. The pinned DSSP binary additionally needs the compatible bzip2 library name described below. |
+
+Rocky's `bzip2-libs` supplies `libbz2.so.1`, while the pinned DSSP/Boost binary expects `libbz2.so.1.0`. The production installation verified bzip2 1.0.8, its required symbols and DSSP loading before an administrator supplied that compatibility name. The ordinary non-root installer does not create system-library aliases. On a new Rocky host, ask the administrator to provide and verify this dependency before scientific execution; do not substitute another DSSP binary or copy server libraries. The [operator guide](deploy/rocky/README.md#runtime-installation) documents the deployed arrangement.
+
+Other distributions, architectures and native Windows/macOS execution have not been qualified. See the [scientific validation scope](DEVELOPERS.md#standalone-validation).

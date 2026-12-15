@@ -4,6 +4,10 @@ DREAMM (Drugging pRotein mEmbrAne Machine learning Method) predicts which amino 
 
 DREAMM can also identify putative ligand-binding pockets near that interface. It predicts the membrane residues once on the reference conformation, finds pockets with P2Rank in each conformation and groups nearby interface pockets into ranked sites.
 
+[Public webserver](https://dreamm.ni4os.eu/) · [User manual](https://dreamm.ni4os.eu/manual.pdf) · [Video tutorial](https://dreamm.ni4os.eu/DREAMM_subbed.mp4)
+
+Use the website without installing software, or install the standalone Linux application for local research. The standalone command does not require the DREAMM server.
+
 ## Choose an installation
 
 | If you want to… | Install |
@@ -11,10 +15,10 @@ DREAMM can also identify putative ligand-binding pockets near that interface. It
 | Predict membrane-penetrating residues in a reference structure (M1/M2) | **Basic**. Requires MSMS 2.6.1 and UniClust30 2018_08. |
 | Also find interface pockets in supplied conformations (M3/M4) or generate conformations with ExProSE (M5) | **Full**. Includes basic plus P2Rank, Excel export support and Julia/ExProSE, even if you only use supplied conformations. |
 
-Both bundles use the same membrane predictor. Download the Linux x86-64 MSMS 2.6.1 archive from the [official vendor release](https://github.com/sannerlab/downloads/releases/tag/msms-2.6.1) under its licence. The [Linux installation guide](INSTALL.md) explains where to save it and how much space to allow for UniClust30. The v1.1 development branch is `dev` (`main` contains the historical version).
+Both bundles use the same membrane predictor. Download the Linux x86-64 MSMS 2.6.1 archive from the [official vendor release](https://github.com/sannerlab/downloads/releases/tag/msms-2.6.1) under its licence. The [Linux installation guide](INSTALL.md) explains where to save it and how much space to allow for UniClust30. Install the stable version from the `v1.1` tag.
 
 ```sh
-git clone --branch dev https://github.com/AChatzigoulas/DREAMM.git
+git clone --branch v1.1 https://github.com/AChatzigoulas/DREAMM.git
 cd DREAMM
 ./install.sh
 export PATH="$HOME/.local/bin:$PATH"
@@ -36,17 +40,15 @@ The command prints the results directory. Start with `exports/membrane.csv` for 
 
 ## Cite DREAMM
 
-For membrane-penetrating residue prediction, cite:
+Please cite both DREAMM publications when using the application or webserver:
 
 - Alexios Chatzigoulas and Zoe Cournia (2022). **Predicting protein–membrane interfaces of peripheral membrane proteins using ensemble machine learning.** *Briefings in Bioinformatics*, 23(2), bbab518. DOI 10.1093/bib/bbab518. [Read the paper](https://pmc.ncbi.nlm.nih.gov/articles/PMC8921665/)
-
-For the interface-pocket workflow, cite both the methodology paper above and:
 
 - Alexios Chatzigoulas and Zoe Cournia (2022). **DREAMM: a web-based server for drugging protein-membrane interfaces as a novel workflow for targeted drug design.** *Bioinformatics*, 38(24), 5449–5451. DOI 10.1093/bioinformatics/btac680. [Read the paper](https://pmc.ncbi.nlm.nih.gov/articles/PMC9750117/)
 
 ## Project information
 
 - [GPL-3.0 licence](LICENSE) and [third-party terms](THIRD_PARTY_NOTICES.md)
-- [Release notes](RELEASE_NOTES_v1.1.md) and [developer guide](DEVELOPERS.md)
+- [Release notes](RELEASE_NOTES_v1.1.md), [changelog](CHANGELOG.md) and [developer guide](DEVELOPERS.md)
 - [Historical command-line documentation](https://github.com/AChatzigoulas/DREAMM/blob/481055593c5676fb8f2a29c13e776782d772e527/README.md)
-- [Report an issue](https://github.com/AChatzigoulas/DREAMM/issues)
+- [Report an issue](https://github.com/AChatzigoulas/DREAMM/issues) or contact [achatzig@bioacademy.gr](mailto:achatzig@bioacademy.gr). Include the command, error and software version; share an input structure only if you are permitted to do so.

@@ -11,9 +11,9 @@ analysis (M3/M4/M5). Both presentations use the same submission form partial,
 validation, queue, status/result templates, downloads and sandboxed Mol* viewer.
 No legacy execution PHP, JSmol, jQuery or Bootstrap runtime is restored.
 
-On the password-protected staging server, open
-[`https://83.212.81.125/?ui=classic`](https://83.212.81.125/?ui=classic) or
-[`https://83.212.81.125/?ui=modern`](https://83.212.81.125/?ui=modern).
+The public Classic interface is [https://dreamm.ni4os.eu/](https://dreamm.ni4os.eu/).
+Modern is retained for explicitly authenticated development access through
+`?ui=modern`; it is not part of public navigation.
 Classic contains no development links or presentation-switching controls.
 Ordinary URLs, form submissions, recovery and redirects always remain Classic.
 Modern requires explicit `ui=modern` on the request; its own links/forms carry
@@ -23,7 +23,7 @@ without changing presentation or authorization.
 Modern is available only in local preview or when Apache supplies an
 authenticated `REMOTE_USER`; an ordinary client header cannot enable it.
 Without that private access, Classic is used and explicit Modern requests fail
-with 403. Both views currently remain behind staging authentication.
+with 403. Classic is public. Modern and administrative routes retain Apache authentication.
 
 Run `php -n web/v1/tests/presentation_policy_test.php` for the private-access
 guard. `tests/test_presentations.py` extends the existing isolated HTTP tests for
@@ -48,9 +48,9 @@ Run the HTTP suite with `python -B web/v1/tests/http_test.py web/v1/.local/php83
 
 ## Rocky integration
 
-Use a maintained Rocky PHP stream such as the [Rocky 9 PHP 8.3 AppStream](https://docs.rockylinux.org/latest/es/releases/release_notes/9_6/), with `httpd`, `mod_ssl`, `php-fpm`, `php-cli` and `php-common` providing sessions, JSON and the standard stream API. Confirm availability and support on the actual VM. PDO SQLite is required for preview only. The application targets PHP 8.2+ language features. Use Apache `mod_proxy`, `mod_proxy_fcgi`, `mod_ssl`, `mod_dir` and `mod_headers`. The supplied config examples are uninstalled. Bind a dedicated FPM pool socket and keep SELinux enforcing. Set `DREAMM_UPLOAD_MODELS` to the coordinator’s admitted model envelope. Apply deployment-side request rate, disk/retention and FPM admission limits. Mount published artifacts read-only for PHP. Keep PHP session and upload directories private, with upload handoff scoped to the coordinator. Verify Unix peer credentials, path ownership and configured limits in staging.
+Use a maintained Rocky PHP stream such as the [Rocky 9 PHP 8.3 AppStream](https://docs.rockylinux.org/latest/es/releases/release_notes/9_6/), with `httpd`, `mod_ssl`, `php-fpm`, `php-cli` and `php-common` providing sessions, JSON and the standard stream API. Confirm availability and support on the actual VM. PDO SQLite is required for preview only. The application targets PHP 8.2+ language features. Use Apache `mod_proxy`, `mod_proxy_fcgi`, `mod_ssl`, `mod_dir` and `mod_headers`. Use the version-controlled [production configuration and operations guide](../../deploy/rocky/README.md). Local examples require adaptation to the installation. Bind a dedicated FPM pool socket and keep SELinux enforcing. Set `DREAMM_UPLOAD_MODELS` to the coordinator’s admitted model envelope. Apply deployment-side request rate, disk/retention and FPM admission limits. Mount published artifacts read-only for PHP. Keep PHP session and upload directories private, with upload handoff scoped to the coordinator. Verify Unix peer credentials, path ownership and configured limits in staging.
 
-`CoordinatorQueue` uses newline-delimited JSON over a private Unix socket. It never writes the live SQLite file directly. The [Rocky staging deployment](../../deploy/rocky/README.md) supplies the versioned coordinator, isolated worker and publication adapters for this contract. Its native scientific qualification and public-exposure status are recorded separately there. The older prototype is retained as historical integration evidence. The two transport operations are:
+`CoordinatorQueue` uses newline-delimited JSON over a private Unix socket. It never writes the live SQLite file directly. The [Rocky deployment](../../deploy/rocky/README.md) supplies the versioned coordinator, isolated worker and publication adapters for this contract. Its native scientific qualification and public-exposure status are recorded separately there. The older prototype is retained as historical integration evidence. The two transport operations are:
 
 | Operation | Request data | Response data |
 | --- | --- | --- |
@@ -115,8 +115,8 @@ Original upload filenames are bounded display metadata returned only after job
 authorization and escaped in headings/titles; old jobs without that metadata use
 a generic label. Scientific inputs and stored file paths are unchanged.
 
-The Resources page opens the PDF manual in a new tab and uses native HTML video
-controls. Only the approved manual/video routes deliver inline byte ranges;
+The Resources page opens the manual and compound-reference PDFs in a new tab and uses native HTML video
+controls. Approved public PDF/video routes deliver inline byte ranges;
 private scientific downloads remain attachments. Administrators can replace
 these files using [stage_resource.py](../../deploy/rocky/stage_resource.py), which
 updates the existing hash-verified resource manifest without application edits.

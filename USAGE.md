@@ -10,6 +10,10 @@ For M3–M5, membrane prediction runs once on the reference. Where possible, cho
 
 Preparation records conversions of supported modified amino acids. Ambiguous identities, unsupported chemistry or identifiers that downstream PDB tools cannot represent can stop a run. In particular, ExProSE cannot preserve insertion codes, and M5 hydrogen preparation needs supported bonded topology. For an AlphaFold input, review local pLDDT near the proposed interface and consider whether poorly supported regions belong in the analysis. DREAMM does not remove them automatically. [Original workflow paper](https://pmc.ncbi.nlm.nih.gov/articles/PMC9750117/)
 
+AlphaFold 2 PDB and supported AlphaFold 3 ModelCIF protein coordinates can be supplied as local input. Choose a biologically meaningful reference and review structural confidence before interpreting predictions. Fixed-width PDB projection and supported protein chemistry still limit which structures can be analyzed.
+
+For the hosted application, see the [user manual](https://dreamm.ni4os.eu/manual.pdf) and [tutorial](https://dreamm.ni4os.eu/DREAMM_subbed.mp4). Web uploads are limited to 100 MB and hosted results are retained for seven days. Those server limits and expiry do not apply to files stored by your local standalone run.
+
 ## Find the outputs
 
 The CLI prints the path of a new `DREAMM-<accession-or-mode>-<suffix>/` directory in your working directory. To name it yourself, add `--output DIRECTORY` with a new directory name. Paths below are relative to this run directory.
