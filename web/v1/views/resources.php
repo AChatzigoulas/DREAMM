@@ -4,7 +4,7 @@
     <li><a href="<?= escape(appUrl('/manual.pdf')) ?>" target="_blank" rel="noopener">DREAMM user manual</a><span>PDF · opens in a new tab</span></li>
     <li><a href="#tutorial">Example walkthrough</a><span>Play the tutorial below</span></li>
     <li><a href="<?= escape(appUrl('/download_datasets.php')) ?>">Reference datasets</a><span>ZIP</span></li>
-    <li><a href="<?= escape(appUrl('/PMP_modulators.pdf')) ?>">Compound database references</a><span>PDF</span></li>
+    <li><a href="<?= escape(appUrl('/PMP_modulators.pdf')) ?>" target="_blank" rel="noopener">Compound database references</a><span>PDF · opens in a new tab</span></li>
   </ul>
   <?php if ($preview): ?><p class="muted">These resources are available when their approved files are staged.</p><?php endif; ?>
 </section>

@@ -33,4 +33,4 @@
   <?php endforeach; ?>
 </section>
 <section class="science-note"><strong>Scientific interpretation</strong><p>Results are computational predictions, not experimentally established binding. Consider the biological relevance and structural confidence of the reference; low-confidence regions can affect interpretation.</p></section>
-<div class="actions classic-resources"><a class="secondary" href="/PMP_modulators.pdf">Compound database references</a><a href="/resources">All resources</a></div>
+<div class="actions classic-resources"><a class="secondary" href="/PMP_modulators.pdf" target="_blank" rel="noopener">Compound database references</a><a href="/resources">All resources</a></div>

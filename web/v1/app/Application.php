@@ -285,7 +285,7 @@ function dispatch(JobQueue $queue, string $root, bool $preview, int $maxModels, 
         }
         session_write_close();
         deliver(new ResultFiles(privateDirectory($root . '/resources')), $resource[$path], false,
-            in_array($resource[$path], ['manual', 'video'], true));
+            in_array($resource[$path], ['manual', 'video', 'compounds'], true));
         return;
     }
     if (preg_match('~^/(?:queued[23]?|waiting[23]?|downloads2?|download_results)\.php$~D', $path)) {

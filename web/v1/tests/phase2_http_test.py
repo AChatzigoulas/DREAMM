@@ -45,13 +45,15 @@ class Phase2HttpTests(unittest.TestCase):
 
     def test_inline_manual_video_and_byte_ranges(self):
         resources=self.root/'resources';resources.mkdir(mode=0o700,exist_ok=True)
-        content={'manual':('manual.pdf',b'%PDF-1.4\n'+b'manual text'*20),'video':('tutorial.mp4',bytes(range(256))*8)}
+        content={'manual':('manual.pdf',b'%PDF-1.4\n'+b'manual text'*20),'video':('tutorial.mp4',bytes(range(256))*8),
+                 'compounds':('PMP_modulators.pdf',b'%PDF-1.4\n'+b'compound references'*20)}
         manifest={'schema':'dreamm-web-result/1','artifacts':{}}
         for key,(name,raw) in content.items():
             (resources/name).write_bytes(raw)
             manifest['artifacts'][key]={'name':name,'role':'raw','bytes':len(raw),'sha256':hashlib.sha256(raw).hexdigest()}
         (resources/'manifest.json').write_text(json.dumps(manifest))
-        for url,key,mime in [('/manual.pdf','manual','application/pdf'),('/DREAMM_subbed.mp4','video','video/mp4')]:
+        for url,key,mime in [('/manual.pdf','manual','application/pdf'),('/DREAMM_subbed.mp4','video','video/mp4'),
+                             ('/PMP_modulators.pdf','compounds','application/pdf')]:
             raw=content[key][1];code,head,body=self.client.call(url)
             self.assertEqual((code,body),(200,raw));self.assertEqual(head['Content-Type'],mime)
             self.assertIn('inline',head['Content-Disposition']);self.assertEqual(head['Accept-Ranges'],'bytes')
@@ -64,3 +66,5 @@ class Phase2HttpTests(unittest.TestCase):
         code,head,page=self.client.call('/resources')
         self.assertIn(b'<video controls',page);self.assertIn("media-src 'self'",head['Content-Security-Policy'])
         self.assertIn(b'/manual.pdf" target="_blank"',page)
+        self.assertIn(b'/PMP_modulators.pdf" target="_blank" rel="noopener"',page)
+        self.assertIn(b'/PMP_modulators.pdf" target="_blank" rel="noopener"',self.client.call('/')[2])
