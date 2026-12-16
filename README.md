@@ -16,7 +16,7 @@ Use the **[DREAMM webserver](https://dreamm.ni4os.eu/)** to submit structures, e
 | **M4** | Local structure or ensemble | The same pocket analysis, using your own conformations. |
 | **M5** | PDB ID or local structure | Generate 1–50 additional ExProSE conformations and analyze them together with the reference. |
 
-Local input supports PDB and mmCIF, including supported AlphaFold 2 and AlphaFold 3 protein structures. The standalone command accepts local files in every mode; the webserver provides file uploads through M2 and M4.
+Local input accepts PDB and mmCIF files, including protein structures from AlphaFold 2 and AlphaFold 3. The standalone command accepts local files in every mode; the webserver provides file uploads through M2 and M4.
 
 For M3–M5, membrane residues are predicted once on the first, reference conformation. P2Rank predicts pockets in each conformation. Pockets with a minimum surface-atom distance **< 5 Å** from predicted membrane residues are grouped into ranked binding sites. ExProSE generates conformations by distance geometry, rather than molecular dynamics.
 
@@ -24,7 +24,7 @@ See the [input and results guide](USAGE.md) for all five commands, chain selecti
 
 ## Install
 
-Choose **Basic** for M1/M2 residue prediction, or **Full** for all five modes. Full adds pocket analysis, spreadsheet exports and ExProSE, including when you intend to use only supplied ensembles.
+Choose **Basic** for M1/M2 residue prediction, or **Full** for all five modes. Full includes pocket analysis, spreadsheet exports and ExProSE.
 
 Before starting, obtain the separately licensed **MSMS 2.6.1 Linux archive** and choose a location for **UniClust30 2018_08**. The installer can reuse the database or download it for you. Follow the [Linux installation guide](INSTALL.md) for prerequisites and these two steps.
 
@@ -37,18 +37,18 @@ export PATH="$HOME/.local/bin:$PATH"
 dreamm run -i 1RLW -c A
 ```
 
-The installer asks which bundle to install and where to find MSMS and the database. It installs and configures the scientific software automatically. The prediction command prints the results directory.
+The installer asks whether to install Basic or Full and where to find MSMS and the database. It installs and configures the scientific software automatically. The prediction command prints the results directory.
 
-Use the full Git clone for installation. The curated source ZIP requires a separate checkout containing the original scientific assets. The `.pyz` CLI requires an installed DREAMM runtime and database; it is not a complete installation on its own.
+Use the Git commands above for installation. The downloadable source ZIP does not include all required scientific files; see [alternative installation options](INSTALL.md#source-zip-and-cli-downloads). The `.pyz` command-line program requires the scientific software and database to be installed first.
 
 ## Hardware and storage
 
 | Item | What you need |
 | --- | --- |
-| Operating system | x86-64 Linux with glibc. Tested environments: Ubuntu 22.04 under WSL2 and Rocky Linux 9.9. See [platform prerequisites](INSTALL.md#tested-platforms). |
-| Memory and CPUs | 16 GiB RAM and about 16 logical CPUs are the tested configuration, not a fixed minimum. Needs depend on the structure and ensemble size. The Conservation search requests 15 threads. |
-| UniClust30 database | **86.38 GiB** installed. A fresh download and extraction require at least **124 GiB free**, including temporary space and the acquisition reserve. |
-| Application and analyses | Allow **6 GiB free** for installation, plus working space for analyses and results. An SSD is recommended for the database. |
+| Operating system | 64-bit (x86-64) Linux. Tested environments: Ubuntu 22.04 under WSL2 and Rocky Linux 9.9. See [platform prerequisites](INSTALL.md#tested-platforms). |
+| Memory and CPUs | Tested with 16 GiB RAM and 16 CPU threads. These are not fixed minimum requirements; memory needs depend on protein size and the number of conformations. HHblits uses 15 threads for the Conservation search. |
+| UniClust30 database | **86.38 GiB** installed. A fresh download and extraction require at least **124 GiB free**, including space for the compressed archive and extraction. |
+| Application and analyses | Allow **6 GiB free** for a new installation, plus working space for analyses and results. An SSD is recommended for the database. |
 
 An existing database is used in place without a second copy. See [disk-space requirements](INSTALL.md#disk-space) before allocating storage.
 

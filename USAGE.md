@@ -1,6 +1,6 @@
 # DREAMM inputs and results
 
-This guide describes standalone Linux commands and their scientific outputs. For the webserver's forms, job recovery and Mol* viewer, use the [user manual](https://dreamm.ni4os.eu/manual.pdf) or [video tutorial](https://dreamm.ni4os.eu/DREAMM_subbed.mp4).
+This guide explains how to run DREAMM on Linux and use the results. For the webserver's forms, job recovery and Mol* viewer, use the [user manual](https://dreamm.ni4os.eu/manual.pdf) or [video tutorial](https://dreamm.ni4os.eu/DREAMM_subbed.mp4).
 
 ## Choose a workflow
 
@@ -22,13 +22,13 @@ Replace example filenames with your own files. To try M2 with the included struc
 
 Local input accepts **PDB** (`.pdb`, `.ent`) and **mmCIF** (`.cif`, `.mmcif`). M1, M3 and M5 can also retrieve a four-character PDB ID from RCSB. This retrieves the deposited entry; provide a local structure if you need a particular assembly or edited model.
 
-Select author chains with `-c A`, `-c A B` or `-c A,B`. Omitting `-c` analyzes all supported protein chains together, preserving their interactions. Quote paths containing spaces:
+Select chains with `-c A`, `-c A B` or `-c A,B`. For mmCIF, use the author chain IDs. Omitting `-c` analyzes all protein chains together. Put filenames containing spaces in quotes:
 
 ```sh
 dreamm run --mode M2 -i "my structures/protein.cif" -c A B
 ```
 
-Use protein coordinates with correct atom elements, residue names, chain IDs and numbering. Preparation is performed at pH 7.0. Structures containing unsupported chemistry or identifiers that the scientific tools cannot represent may require preparation before submission.
+DREAMM prepares the protein at pH 7.0.
 
 ### Reference conformation and ensembles
 
@@ -46,13 +46,13 @@ Before interpreting predictions, check structural confidence, especially near th
 
 ## Find the outputs
 
-The command prints a new `DREAMM-<accession-or-mode>-<suffix>/` directory in your current directory. Choose another location with `--output` and a new directory name:
+DREAMM saves the results in a new folder and prints its location. To choose the folder name, use `--output`:
 
 ```sh
 dreamm run -i 1RLW -c A --output results-1RLW
 ```
 
-The paths below are relative to that directory. A top-level `complete.json` marks success. Failed or interrupted analyses may leave partial files; their presence alone does not indicate completion.
+The paths below start from your results folder. A completed analysis contains `complete.json` in that folder. Wait for completion before using the results.
 
 ### M1/M2: membrane residues
 
@@ -73,7 +73,7 @@ The residue table contains:
 | `chain` | Protein chain ID. |
 | `resnum` | Residue number, including an insertion suffix where supported. |
 | `Amino acid` | One-letter amino acid code. |
-| `broken_chain` | Terminal/gap flag: **1** marks a prediction within three residue-number positions of a chain end or numbering gap; **0** means no flag. The prediction remains retained. |
+| `broken_chain` | Terminal/gap flag: **1** marks a prediction within three residue-number positions of a chain end or numbering gap; **0** means no flag. Flagged residues are included in the predictions. |
 
 Inspect flagged positions because a missing neighboring segment can affect their exposure.
 
@@ -91,13 +91,13 @@ Extract **`attempt/results/DREAMM-ensemble.zip`**. Start with **`default/results
 | `default/results.txt` | Readable ranked-site summary. |
 | `default/binding-sites.csv`, `.xlsx` | Ranked sites and summary statistics. |
 | `default/interface-pockets.csv`, `.xlsx` | Individual membrane-residue/pocket associations. |
-| `default/profile-result.json` | Detailed site results and exact frame/pocket memberships. |
+| `default/profile-result.json` | Site results with their conformations and pocket memberships. |
 | `default/frame-##.pdb_predictions.csv` | All P2Rank pockets in a conformation, with scores, centers, assigned residues and surface atoms. |
 | `default/frame-##.pdb_residues.csv` | P2Rank residue scores and pocket assignments. |
 | `default/essa/` | Per-residue ESSA for conformations with interface pockets. |
 | `default/visualizations/` | PyMOL scripts and structure/pocket data. |
 
-The reference is **`frame-00`**. In M5, `frame-01` onward are generated conformations. Raw P2Rank atom IDs refer to the corresponding **aligned** structure.
+The reference is **`frame-00`**. In M5, `frame-01` onward are generated conformations. To locate atoms listed in the P2Rank tables, use the corresponding **aligned** structure.
 
 M5 also provides files under `generation/native/`:
 
@@ -105,19 +105,19 @@ M5 also provides files under `generation/native/`:
 | --- | --- |
 | `input.pdb` | Generation input. |
 | `pdbs/out.pdb.1`, `out.pdb.2`, … | Generated structures. |
-| `rmsds.tsv` | RMSD of each generated structure from the input. |
-| `rmsfs.tsv`, `rmsfs.png` | Residue fluctuations; rows follow `input.pdb` residue order. |
+| `rmsds.tsv` | Root-mean-square deviation (RMSD) of each generated structure from the input. |
+| `rmsfs.tsv`, `rmsfs.png` | Residue root-mean-square fluctuations (RMSF); rows follow `input.pdb` residue order. |
 | `spe_scores.tsv` | Stochastic proximity embedding error for each generated structure. |
-| `pcs/` | Available PCA projections and plots. |
+| `pcs/` | Principal component analysis (PCA) projections and plots. |
 | `pymol/` | Principal-component scripts. From `generation/native/`, open the input with a script, for example `pymol input.pdb pymol/view_pc_1.pml`. |
 
-PCA outputs are provided where defined for the generated ensemble.
+PCA plots may be unavailable for very small ensembles.
 
 ### Open the PyMOL visualizations
 
 Extract the archive, then choose **File → Run Script** in PyMOL. Open **`view.pml`** for M1/M2, or **`default/visualizations/frame-##.pdb.pml`** for an ensemble frame (use `alphafold/` if selected).
 
-The scripts load the structure and highlight predicted residues; ensemble scripts also display interface pockets. They work from any working directory, including paths with spaces on Windows, Linux and macOS. No DREAMM installation or extra PyMOL plugin is needed to open them. Use **File → Save Session As** to save a `.pse` session.
+The scripts load the structure and highlight predicted residues; ensemble scripts also display interface pockets. The structures load automatically. Use **File → Save Session As** to save a `.pse` session.
 
 ## Interpret the predictions
 
@@ -125,7 +125,7 @@ The scripts load the structure and highlight predicted residues; ensemble script
 
 DREAMM calculates DSSP secondary structure, FreeSASA solvent accessibility, MSMS depth, Wimley–White hydrophobicity, PDB2PQR atomic charges, HHblits sequence Conservation, Cα neighborhoods within 7 Å, ProDy fluctuations and ProtDCal descriptors.
 
-Residues with **mean residue depth < 2.5 Å** are eligible. A majority vote of five estimators uses **727 features** to assign each eligible residue a raw label. A positive label is a candidate. The spatial filter retains positive residues in the group A, R, N, D, C, E, Q, G, H, S and K only when their centers of mass are **< 14 Å** from a positive residue outside that group. Negative-numbered residues are excluded from final predictions. `membrane.csv` lists the final calls after filtering.
+Residues with **mean residue depth < 2.5 Å** are eligible. A majority vote of five estimators uses **727 features** to assign each eligible residue a raw label. A positive label is a candidate. The spatial filter retains positive residues in the group A, R, N, D, C, E, Q, G, H, S and K only when their centers of mass are **< 14 Å** from a positive residue outside that group. Negative-numbered residues are excluded from final predictions. `membrane.csv` lists the final predictions after filtering.
 
 A completed analysis may predict no membrane-penetrating residues. If no residues meet the classification eligibility criterion, DREAMM reports an analysis error instead.
 
@@ -143,7 +143,7 @@ P2Rank 2.5.1 predicts pockets in each conformation. Interface association requir
 | `center_x`, `center_y`, `center_z` | Pocket center coordinates, in Å. |
 | `conservation`, `ESSA`, `class` | Pocket Conservation, ESSA and cluster assignment. |
 
-DREAMM clusters pockets at similar positions across conformations. It uses KMeans with silhouette-based cluster-count selection when a conformation contributes multiple retained pockets, or MeanShift when each contributes at most one. Sites are ranked by their **highest P2Rank score**.
+DREAMM clusters pockets at similar positions across conformations. It uses KMeans with silhouette-based cluster-count selection when a conformation contributes multiple interface pockets, or MeanShift when each contributes at most one. Sites are ranked by their **highest P2Rank score**.
 
 CSV and XLSX ranked-site tables contain the same data:
 
@@ -161,40 +161,40 @@ CSV and XLSX ranked-site tables contain the same data:
 | `conservation_mean`, `conservation_std` | Site Conservation statistics. Each pocket value averages Conservation over its assigned residues. |
 | `ESSA_mean`, `ESSA_std` | Site ESSA statistics. Each pocket value is the median ESSA of its assigned residues. Higher ESSA z-scores indicate greater relative effects of local perturbations on modeled global motions. |
 
-Statistics summarize the conformations containing the site. Zero standard deviation for a single contributing frame does not demonstrate a lack of structural variability. Use `profile-result.json` for exact pocket and conformation memberships.
+Statistics summarize the conformations containing the site. For a site found in only one conformation, standard deviations are reported as zero. `profile-result.json` also provides site memberships for use in scripts.
 
-No qualifying interface pockets produces a completed analysis with empty site tables and a zero-site summary.
+If no pockets meet the interface criterion, the analysis completes with empty site tables and a zero-site summary.
 
 ### Scientific interpretation
 
-Assess predictions alongside protein function, structure quality, accessibility and experimental evidence. DREAMM was developed primarily for peripheral membrane proteins; accepting another protein type does not establish predictive accuracy for that class.
+Assess predictions alongside protein function, structure quality, accessibility and experimental evidence. DREAMM was developed primarily for peripheral membrane proteins. Interpret results for other protein types with caution.
 
 P2Rank scores describe predicted pockets, Conservation describes sequence conservation, and ESSA describes sensitivity of modeled motions. Recurrence describes the analyzed conformations. These measures do not establish ligand affinity, experimental druggability or equilibrium occupancy. DREAMM does not predict membrane orientation or lipid-specific affinity.
 
 ## Longer analyses and repeat runs
 
-The default overall timeout is **five hours**, with separate stage deadlines. For longer analyses, set `--timeout SECONDS` and increase the relevant stage deadline with `--stage-timeout STAGE=SECONDS`. Each must fit within the overall timeout. For example:
+The default time limit is **five hours**. Individual calculation stages also have time limits. To allow longer, use `--timeout SECONDS` and `--stage-timeout STAGE=SECONDS` for the relevant stage. A stage limit cannot exceed the overall limit. For example:
 
 ```sh
 dreamm run -i 1RLW -c A --timeout 86400 --stage-timeout hhblits=86400
 ```
 
-`--processes N` limits CPU affinity; HHblits still requests 15 threads. See `dreamm run --help` for optional local memory and storage limits.
+`--processes N` limits the number of CPU cores available to the analysis; HHblits still requests 15 threads. See `dreamm run --help` for optional local memory and storage limits.
 
 M5 `--seed NUMBER` sets the ExProSE random seed. It **does not seed KMeans**: assignments and site summaries can vary even for the same supplied or reused ensemble. Fresh HHblits searches can also produce differences in Conservation.
 
-Completed reference predictions and generated conformations can be reused through advanced options. See `dreamm export-reference --help`, `dreamm export-generation --help` and `dreamm run --help` when needed.
+To reuse a completed reference prediction or generated conformations, see `dreamm export-reference --help`, `dreamm export-generation --help` and the reuse options in `dreamm run --help`.
 
 ## Troubleshooting
 
 | Problem | Action |
 | --- | --- |
-| PDB ID is rejected | Enter the four-character accession using an English keyboard. Similar-looking characters are not transliterated. |
+| PDB ID is rejected | Enter the four-character PDB ID using an English keyboard. |
 | Structure cannot be read or prepared | Check the format, atom elements, residue/chain IDs and model records. Keep the original when making a corrected copy. M5 cannot use insertion codes; use M3/M4 for supplied ensembles. |
 | Time limit reached | Increase the overall and affected stage deadlines, allowing enough memory and working space. |
 | No residues or sites | Check that the analysis completed. A completed empty result means no final predictions or no pockets meeting the interface criterion. |
-| PyMOL shows no structure | Extract the archive and open its current `view.pml` or per-frame `.pml` using “File → Run Script”. |
-| Scientific dependencies cannot be found | Check the installation and Basic/Full bundle. See [installation troubleshooting](INSTALL.md#troubleshooting). |
+| PyMOL shows no structure | Extract the archive and open `view.pml` or a per-frame `.pml` using “File → Run Script”. |
+| Scientific dependencies cannot be found | Check that the required Basic or Full installation is complete. See [installation troubleshooting](INSTALL.md#troubleshooting). |
 
 Web uploads are limited to **100 MB** and hosted results are retained for **seven days**. Save the private recovery key and download results before expiry. These server limits and expiry do not apply to local standalone results.
 
