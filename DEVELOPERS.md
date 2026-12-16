@@ -25,7 +25,7 @@ The retained [bounded supervisor](src/dreamm/local.py), [isolated entry point](s
 - [Ensemble preparation](src/dreamm/ensemble_run.py) retains the hash-pinned archived 1RLW mmCIF bridge where applicable. M5 carries available explicit reference bonds by author atom identity and protects reference-verified terminal hydrogen aliases from a newer geometric renaming heuristic. These general M5 adapters replace the former 1RLW-only bond-guessing exception; they do not alter generated coordinates or ExProSE.
 - [Writer normalization](src/dreamm/writer_identity.py) preserves reviewed 1RLW bytes and removes permitted MoleculeKit-generated segment labels when the source had a blank segment field. Source identities, projection receipts and atom correspondence allow verification. Separate [prepared-structure adapters](src/dreamm/modern_preparation.py) handle qualified fixture-specific header and segment layouts.
 - The [M5 polar preparation](src/dreamm/polar.py) uses a pinned chemical-component dictionary, terminal templates and explicit bond records. It rejects unresolved topology. For a controlled comparison or fallback, install with a lawfully obtained `--chimera-installer` on a fresh full prefix and select `dreamm run --mode M5 … --chimera`. Current runtime setup does not add that fallback to an already finalized full runtime in place.
-- The [ranked site aggregation](src/dreamm/ensemble_analysis.py) groups by frame and cluster before ordering sites by maximum P2Rank score. The legacy CSV/XLSX display field `conformation_#_pocket_#` uses the integer conversion of the mean pocket rank per frame/site. When several pockets in a frame share a cluster, use the `pockets` and `frames` lists in `profile-result.json` for exact memberships.
+- The [ranked site aggregation](src/dreamm/ensemble_analysis.py) groups by frame and cluster before ordering sites by maximum P2Rank score. CSV/XLSX and JSON list the actual unique conformation–pocket memberships. Multiple pockets in one frame remain separate memberships, while `total_conformations` counts each frame once.
 
 ## Installer requirements and evidence
 
@@ -56,28 +56,14 @@ The legacy `dreamm/` and `data/` trees and all existing Git history remain intac
 
 ## Publication procedure
 
-DREAMM [v1.1](https://github.com/AChatzigoulas/DREAMM/releases/tag/v1.1) was published at `1eb029614a6164debe4d8616ca66fa0f3781511f`. Preserve that release and annotated tag. Version 1.1.1 is prepared locally and requires separate owner approval before any deployment, merge, push, tag or publication. Existing [third-party notices](THIRD_PARTY_NOTICES.md) and recorded uncertainties remain applicable.
+The current stable release is [v1.1.1](https://github.com/AChatzigoulas/DREAMM/releases/tag/v1.1.1), at `4bf02df688cd80f9b93eead3a1f95648ae86f2f4`. Preserve its annotated tag and the earlier v1.0/v1.1 releases. Existing [third-party notices](THIRD_PARTY_NOTICES.md) and recorded uncertainties remain applicable.
 
-After approval, use a clean Linux publication clone, including a native Linux filesystem under WSL: historical filenames cannot all be checked out by Windows Git. Substitute the reviewed checkout and asset directory below, verify the fetched commit against the approved SHA, and stop on unexpected remote changes:
+For a subsequent release:
 
-```sh
-git clone https://github.com/AChatzigoulas/DREAMM.git DREAMM-publish
-cd DREAMM-publish
-git fetch origin --tags
-git fetch /path/to/reviewed-checkout codex/release-v1.1.1
-git switch -c codex/publish-v1.1.1 FETCH_HEAD
-git merge-base --is-ancestor origin/dev codex/publish-v1.1.1
-git merge-base --is-ancestor origin/main codex/publish-v1.1.1
-git switch dev
-git merge --ff-only codex/publish-v1.1.1
-git switch main
-git merge --ff-only dev
-git push --atomic origin dev main
-git tag -a v1.1.1 -m "DREAMM v1.1.1"
-git push origin v1.1.1
-gh release create v1.1.1 /path/to/assets/DREAMM-v1.1.1-source.zip /path/to/assets/DREAMM-v1.1.1.pyz /path/to/assets/DREAMM-v1.1.1-manual.pdf /path/to/assets/DREAMM-v1.1.1-tutorial.mp4 /path/to/assets/SHA256SUMS --verify-tag --draft --title "DREAMM v1.1.1" --notes-file RELEASE_NOTES_v1.1.1.md
-# Review the draft, then publish the normal stable release:
-gh release edit v1.1.1 --draft=false --latest
-```
+1. Prepare the version metadata, changelog, release notes, matching source/CLI assets and checksums on a separate local branch. Verify the intended diff and obtain owner approval before deployment or publication.
+2. Use a clean Linux publication checkout, including a native Linux filesystem under WSL. Some preserved historical filenames cannot be checked out by Windows Git. Fetch the public branches and tags, verify the approved commit and confirm that both `origin/main` and `origin/dev` are ancestors of it. Stop on unexpected divergence or an existing proposed tag.
+3. After approval, fast-forward `dev` and `main` with `git merge --ff-only`. Create a new annotated release tag at the approved commit and push only the intended branches and tag, preferably atomically. Never force-push or move a published tag.
+4. Create a GitHub draft release with the reviewed notes. Upload the source ZIP, matching CLI, approved manual/tutorial and `SHA256SUMS`. Verify all assets before publishing as a normal stable release and marking it latest.
+5. Verify the public branch/tag commits, unauthenticated asset downloads and checksums, and documentation links. Update the backup with the published references.
 
-Verify the approved commit before pushing and the remote `dev`, `main` and tag afterward. Stop if either fast-forward check fails or `v1.1.1` already exists. Never force-push, retag a published version, replace legacy files or rewrite history. Check all public asset downloads against their checksums and verify the latest stable release and documentation links. GitHub's automatic archives carry the full tagged tree and its licensing implications.
+Do not rewrite historical Git objects or remove original scientific assets. GitHub's automatic archives carry the full tagged tree and its licensing implications.

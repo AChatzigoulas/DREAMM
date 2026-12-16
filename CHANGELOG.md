@@ -1,6 +1,6 @@
 # Changelog
 
-## v1.1.1 — prepared, unreleased
+## v1.1.1 — 16 December 2026
 
 - Correct conformation–pocket memberships in ranked-site CSV/XLSX and the corresponding JSON display field, preserving distinct-frame counts and numerical summaries.
 - Run the existing batched pocket filter and the complete legacy clustering procedure once per analysis; retain scalar comparisons and fit-order checks in tests.
