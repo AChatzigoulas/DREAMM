@@ -1,4 +1,4 @@
-"""Install DREAMM v1.1 on Linux. Choose basic for M1/M2 or full for M1–M5."""
+"""Install DREAMM v1.1.1 on Linux. Choose basic for M1/M2 or full for M1–M5."""
 import argparse
 import fcntl
 import hashlib
@@ -11,10 +11,12 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import time
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'src'))
 from dreamm.configured import config_path
+from dreamm import __version__
 from dreamm.cli import write_private, sync_directory
 from dreamm.installation import read_msms_archive
 from dreamm_m1.capture import _parents
@@ -182,7 +184,7 @@ def install(args):
                     state=runtime/'database-verification.json')
     python=runtime/'tree/science/bin/python3.14'
     configuration={'schema':'dreamm-standalone-install/1','profile':args.profile,'prefix':str(root),
-        'application':str(root/'dreamm-v1.1.pyz'),'runtime_root':str(runtime/'tree'),
+        'application':str(root/f'dreamm-v{__version__}.pyz'),'runtime_root':str(runtime/'tree'),
         'runtime_manifest':str(runtime/'runtime.json'),'runtime_sha256':pin,
         'database':str(db),'database_manifest':str(root/'uniclust30-2018_08.json')}
     atomic(Path(configuration['database_manifest']),db_lock.read_bytes())
@@ -198,9 +200,21 @@ def install(args):
                 command(python,'tools/install_generation.py',
                         *(['--chimera-installer',Path(args.chimera_installer).absolute()] if args.chimera_installer else []),
                         '--julia-archive',caches/'julia-1.10.13-linux-x86_64.tar.gz','--output',generation)
-            if not (root/'julia-install/installation-process.json').is_file():
-                command(python,'tools/qualify_generation.py','--root',generation,'--evidence',root/'julia-install')
-            qualify=_json(_read(root/'julia-install/installation-process.json'))
+            evidence=root/'julia-install'
+            process=evidence/'installation-process.json'
+            # A failed attempt may have populated the depot, but is not completion.
+            for name in ('Project.toml','Manifest.toml'):
+                if sha(generation/'project'/name)!=sha(ROOT/'runtime/julia'/name):
+                    raise ValueError('Installed Julia dependency lock differs: '+name)
+            qualify=_json(_read(process)) if process.is_file() else None
+            if qualify is None or qualify.get('returncode')!=0:
+                if evidence.exists() or evidence.is_symlink():
+                    info=evidence.lstat()
+                    if evidence.is_symlink() or not evidence.is_dir() or info.st_uid!=os.getuid() or info.st_mode&0o077:
+                        raise ValueError('Julia diagnostics directory must be private and owned by the current user')
+                    evidence.rename(evidence.with_name(evidence.name+'.previous-'+str(time.time_ns())))
+                command(python,'tools/qualify_generation.py','--root',generation,'--evidence',evidence)
+                qualify=_json(_read(process))
             if qualify.get('returncode')!=0:
                 raise ValueError('Julia installation did not complete. See the julia-install receipt.')
             command(python,'tools/finalize_generation.py','--root',generation)
@@ -210,10 +224,12 @@ def install(args):
         configuration.update(ensemble_runtime=str(p2rank),ensemble_sha256=sha(p2rank/'runtime.json'),
             extensions=str(extras),extensions_sha256=sha(extras/'checkpoint.json'),
             generation_runtime=str(generation),generation_sha256=sha(generation/'runtime.json'))
-    if (root/'dreamm-v1.1.pyz.pending').exists():
+    application=Path(configuration['application'])
+    pending=application.with_name(application.name+'.pending')
+    if pending.exists():
         raise ValueError('An interrupted CLI build exists. Preserve it and use a fresh installation prefix.')
-    command(python,'build.py','--output',root/'dreamm-v1.1.pyz.pending')
-    os.replace(root/'dreamm-v1.1.pyz.pending',root/'dreamm-v1.1.pyz')
+    command(python,'build.py','--output',pending)
+    os.replace(pending,application)
     default_prefix = Path.home()/'.local/share/dreamm'
     bin_dir = Path.home()/'.local/bin' if root == default_prefix else root/'bin'
     bin_dir.mkdir(mode=0o700,parents=True,exist_ok=True)
@@ -232,7 +248,7 @@ def install(args):
     atomic(launcher,marker+launch.encode('utf-8'),executable=True)
     atomic(cfg,(json.dumps(configuration,sort_keys=True,indent=2)+'\n').encode('utf-8'))
     # Honour the exact selected config for independent installs without changing global PATH.
-    print('Installed DREAMM v1.1.')
+    print(f'Installed DREAMM v{__version__}.')
     if str(bin_dir) not in os.environ.get('PATH','').split(os.pathsep):
         print('Run: export PATH='+q(str(bin_dir))+':"$PATH"')
 

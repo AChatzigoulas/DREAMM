@@ -78,8 +78,6 @@ def filter_frame(profile, frame, geometry):
     import numpy as np
     from MDAnalysis.lib.distances import distance_array
     from dreamm_ensemble.p2rank_csv import read_predictions, read_residue_scores
-    from dreamm_ensemble.pockets import batched_filter, scalar_filter
-    from dreamm_m1.identity import canonical
 
     file = INPUT / "raw" / profile / frame["name"]
     pred = read_predictions(file.with_name(file.name + "_predictions.csv").read_bytes(),
@@ -91,10 +89,9 @@ def filter_frame(profile, frame, geometry):
         return distance_array(np.asarray(a), np.asarray(b), backend="serial")
 
     args = (geometry["coordinates"], geometry["selected"], tuple(p.for_distance() for p in pred), kernel)
-    return pred, args, scalar_filter, batched_filter, canonical
+    return pred, args
 
 def rankings(data, pd):
-    import numpy as np
     if data.empty:
         return pd.DataFrame(columns=RANK_COLUMNS), []
     grouped = data.groupby(["conformation", "class"]).agg({"residue": "unique", "dist_surf": ["min"],
@@ -102,7 +99,7 @@ def rankings(data, pd):
         "center_y": ["mean"], "center_z": ["mean"], "conservation": ["mean"], "ESSA": ["mean"]}).reset_index()
     grouped.columns = [col[0] for col in grouped.columns]
     display = "conformation_#_pocket_#"
-    grouped[display] = grouped["conformation"] + "_pocket_" + grouped["site_rank"].astype(int).astype(str)
+    grouped[display] = grouped["conformation"]
     out = grouped.groupby("class").agg({display: ["unique", "nunique"],
         "residue": lambda x: sorted(set(chain.from_iterable(x))), "dist_surf": ["mean", "std"],
         "dist_center": ["mean", "std"], "score": ["max", "idxmax"], "site_rank": ["mean", "std"],
@@ -122,7 +119,9 @@ def rankings(data, pd):
         membership.append({"class": label, "frames": frames,
                            "pockets": [list(pair) for pair in sorted(set(zip(group["conformation"], group["site_rank"])) )]})
     out[("score", "idxmax")] = [grouped.iloc[int(i)]["conformation"] for i in out[("score", "idxmax")]]
-    out[(display, "unique")] = out[(display, "unique")].map(lambda v: np.asarray(list(v), dtype=object))
+    out[(display, "unique")] = pd.Series([
+        [f"{frame}_pocket_{rank}" for frame, rank in site["pockets"]]
+        for site in membership], index=out.index, dtype=object)
     out.columns = RANK_COLUMNS
     out.index = ["Binding site %d" % i for i in range(1, len(out) + 1)]
     return out, membership
@@ -184,6 +183,7 @@ def evaluate(profile, frames, geometries, ref, essa_cache, spans, target):
     from sklearn.cluster import KMeans, MeanShift
     from sklearn.metrics import silhouette_score
     from dreamm_ensemble.cluster_replay import Association, fit_legacy, metric_values
+    from dreamm_ensemble.pockets import batched_filter
     from dreamm_m1.identity import canonical, digest
 
     profile_dir = target / profile
@@ -195,17 +195,13 @@ def evaluate(profile, frames, geometries, ref, essa_cache, spans, target):
     for i in order:
         frame, geo = frames[i], geometries[i]
         with measured(profile + ".bind_pockets", spans):
-            pockets, args, scalar, batch, serialize = filter_frame(profile, frame, geo)
-        with measured(profile + ".filter.scalar", spans):
-            original = scalar(*args)
+            pockets, args = filter_frame(profile, frame, geo)
         with measured(profile + ".filter.batched", spans):
-            filtered = batch(*args)
-        if serialize(original) != serialize(filtered):
-            raise ValueError("scalar and batched reference-membrane associations differ")
+            filtered = batched_filter(*args)
         indexed = {p.rank: p for p in pockets}
         accepted = sorted({item[1] for item in filtered})
         by_frame[i] = {"frame": i, "name": frame["name"], "pockets": len(pockets), "accepted": accepted,
-                       "association_rows": len(filtered), "association_sha256": digest(serialize(filtered))}
+                       "association_rows": len(filtered), "association_sha256": digest(canonical(filtered))}
         if filtered and i not in essa_cache:
             with measured("essa.frame-%02d" % (i + 1), spans):
                 essa_cache[i] = essa(frame, geo)
@@ -233,13 +229,12 @@ def evaluate(profile, frames, geometries, ref, essa_cache, spans, target):
         associations = [Association(d["frame"], d["pocket_rank"], d["residue"], tuple(row[5:8]))
                         for row, d in zip(rows, detailed)]
         matrix = lambda v: pd.DataFrame(v, columns=["center_x", "center_y", "center_z"])
-        for i in range(2):
-            state = np.random.get_state()
-            rng = digest(canonical([state[0], state[1].tolist(), state[2], state[3], state[4]]))
-            with measured(profile + ".clustering.run%d" % (i + 1), spans):
-                fit = fit_legacy(associations, kmeans=KMeans, meanshift=MeanShift,
-                                 silhouette=silhouette_score, matrix=matrix)
-            fits.append({**fit, "initial_numpy_rng_state_sha256": rng})
+        state = np.random.get_state()
+        rng = digest(canonical([state[0], state[1].tolist(), state[2], state[3], state[4]]))
+        with measured(profile + ".clustering.run1", spans):
+            fit = fit_legacy(associations, kmeans=KMeans, meanshift=MeanShift,
+                             silhouette=silhouette_score, matrix=matrix)
+        fits.append({**fit, "initial_numpy_rng_state_sha256": rng})
         data["class"] = fits[0]["labels"]
         for d, label in zip(detailed, fits[0]["labels"]):
             d["class"] = label
@@ -268,8 +263,7 @@ def evaluate(profile, frames, geometries, ref, essa_cache, spans, target):
         (profile_dir / "results.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
         report = {"status": status, "frames": [by_frame[i] for i in range(len(frames))], "legacy_row_order": order,
                   "interface_associations": detailed, "fit_attempts": fits, "sites": sites,
-                  "fit_partitions_equal_up_to_label_permutation":
-                      fits[0]["partitions"] == fits[1]["partitions"] if fits else None}
+                  "fit_partitions_equal_up_to_label_permutation": None}
         (profile_dir / "profile-result.json").write_bytes(canonical(report))
     return report
 

@@ -1,4 +1,4 @@
-# DREAMM v1.1 developer guide
+# DREAMM v1.1.1 developer guide
 
 | Original source | Standalone source | Responsibility |
 | --- | --- | --- |
@@ -52,30 +52,32 @@ In a focused 1RLW M2 check, a fresh HHblits search on the verified database on e
 
 The legacy `dreamm/` and `data/` trees and all existing Git history remain intact. Some scientific assets are read from their original historical commit. Do not remove historical Git objects or use a shallow clone for installation. The public example is 1RLW; private job records and retained research evidence are not release assets. Some frontend replay tests need a separately held evidence workspace and are not an install prerequisite.
 
-`python3 tools/build_release.py --output dist/DREAMM-v1.1-source.zip` packages only tracked files in the curated source areas, including the web source and Mol* notice. `python3 build.py --output dist/DREAMM-v1.1.pyz` builds the matching CLI. Both commands refuse to overwrite an existing artifact. The source archive includes per-file `SHA256SUMS`; publish a second checksum file for the release assets. Keep the corresponding source available whenever distributing the zipapp.
+`python3 tools/build_release.py --output dist/DREAMM-v1.1.1-source.zip` packages only tracked files in the curated source areas, including the web source and Mol* notice. `python3 build.py --output dist/DREAMM-v1.1.1.pyz` builds the matching CLI. Both commands refuse to overwrite an existing artifact. The source archive includes per-file `SHA256SUMS`; publish a second checksum file for the release assets. Keep the corresponding source available whenever distributing the zipapp.
 
 ## Publication procedure
 
-The prepared documentation targets the `v1.1` tag. The tag and GitHub release do not exist until the owner authorizes publication. Complete the third-party distribution gate in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md#release-gate) first. Use a clean publication clone so existing development worktrees are not disturbed. After approval, substitute the local reviewed checkout and asset directory:
+DREAMM [v1.1](https://github.com/AChatzigoulas/DREAMM/releases/tag/v1.1) was published at `1eb029614a6164debe4d8616ca66fa0f3781511f`. Preserve that release and annotated tag. Version 1.1.1 is prepared locally and requires separate owner approval before any deployment, merge, push, tag or publication. Existing [third-party notices](THIRD_PARTY_NOTICES.md) and recorded uncertainties remain applicable.
+
+After approval, use a clean Linux publication clone, including a native Linux filesystem under WSL: historical filenames cannot all be checked out by Windows Git. Substitute the reviewed checkout and asset directory below, verify the fetched commit against the approved SHA, and stop on unexpected remote changes:
 
 ```sh
 git clone https://github.com/AChatzigoulas/DREAMM.git DREAMM-publish
 cd DREAMM-publish
 git fetch origin --tags
-git fetch /path/to/reviewed-checkout codex/release-v11-preparation
-git switch -c release-v11-approved FETCH_HEAD
-git merge-base --is-ancestor origin/dev release-v11-approved
-git merge-base --is-ancestor origin/main release-v11-approved
+git fetch /path/to/reviewed-checkout codex/release-v1.1.1
+git switch -c codex/publish-v1.1.1 FETCH_HEAD
+git merge-base --is-ancestor origin/dev codex/publish-v1.1.1
+git merge-base --is-ancestor origin/main codex/publish-v1.1.1
 git switch dev
-git merge --ff-only release-v11-approved
+git merge --ff-only codex/publish-v1.1.1
 git switch main
 git merge --ff-only dev
 git push --atomic origin dev main
-git tag -a v1.1 -m "DREAMM v1.1"
-git push origin v1.1
-gh release create v1.1 /path/to/assets/DREAMM-v1.1-source.zip /path/to/assets/DREAMM-v1.1.pyz /path/to/assets/DREAMM-v1.1-manual.pdf /path/to/assets/DREAMM-v1.1-tutorial.mp4 /path/to/assets/SHA256SUMS --verify-tag --draft --title "DREAMM v1.1" --notes-file RELEASE_NOTES_v1.1.md
+git tag -a v1.1.1 -m "DREAMM v1.1.1"
+git push origin v1.1.1
+gh release create v1.1.1 /path/to/assets/DREAMM-v1.1.1-source.zip /path/to/assets/DREAMM-v1.1.1.pyz /path/to/assets/DREAMM-v1.1.1-manual.pdf /path/to/assets/DREAMM-v1.1.1-tutorial.mp4 /path/to/assets/SHA256SUMS --verify-tag --draft --title "DREAMM v1.1.1" --notes-file RELEASE_NOTES_v1.1.1.md
 # Review the draft, then publish the normal stable release:
-gh release edit v1.1 --draft=false
+gh release edit v1.1.1 --draft=false --latest
 ```
 
-Verify the approved commit before pushing and the remote `dev`, `main` and tag afterward. Stop if either fast-forward check fails or `v1.1` already exists. Never force-push, retag `v1.0`, replace legacy files or rewrite history. GitHub's automatic archives carry the full tagged tree and its licensing implications.
+Verify the approved commit before pushing and the remote `dev`, `main` and tag afterward. Stop if either fast-forward check fails or `v1.1.1` already exists. Never force-push, retag a published version, replace legacy files or rewrite history. Check all public asset downloads against their checksums and verify the latest stable release and documentation links. GitHub's automatic archives carry the full tagged tree and its licensing implications.

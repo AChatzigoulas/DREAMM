@@ -3,6 +3,8 @@ import hashlib
 import io
 import json
 import os
+import shutil
+import subprocess
 from pathlib import Path
 import sys
 import tarfile
@@ -103,6 +105,82 @@ class RuntimePreflightTests(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text('{}')
 
+    def full_installation(self, qualifier):
+        install=self.installer;self.args.profile='full';self.args.chimera_installer=None
+        space=patch.object(install.shutil,'disk_usage',return_value=SimpleNamespace(free=8*1024**3))
+        space.start();self.addCleanup(space.stop)
+        for name in ('runtime/runtime.json','runtime/installation.json','p2rank/runtime.json',
+                     'exports-runtime/checkpoint.json','generation/installation.json'):
+            self.mark(name)
+        (self.root/'runtime/installation.json').write_text(json.dumps({'runtime_sha256':install.sha(self.root/'runtime/runtime.json')}))
+        project=self.root/'generation/project';project.mkdir(mode=0o700)
+        for name in ('Project.toml','Manifest.toml'):shutil.copyfile(install.ROOT/'runtime/julia'/name,project/name)
+        for target in ('dreamm.runtime.runtime_bundle','dreamm.database_receipt.verify','dreamm.ensemble_local.inventory',
+                       'dreamm.ensemble_run.verify_p2rank','dreamm.generation.verify_runtime'):
+            fake=patch(target);mock=fake.start();self.addCleanup(fake.stop)
+            if target.endswith('runtime_bundle'):mock.return_value=SimpleNamespace(verify=lambda *a:None)
+        calls=[]
+        def command(python, script, *args, **kwargs):
+            calls.append(script)
+            if script=='tools/qualify_generation.py':qualifier()
+            elif script=='tools/finalize_generation.py':self.mark('generation/runtime.json')
+            elif script=='build.py':Path(args[args.index('--output')+1]).write_bytes(b'fake CLI')
+        mocked=patch.object(install,'command',side_effect=command);mocked.start();self.addCleanup(mocked.stop)
+        return calls
+
+    def qualification_record(self, status):
+        folder=self.root/'julia-install';folder.mkdir(mode=0o700)
+        (folder/'stdout').write_text('previous stdout')
+        (folder/'stderr').write_text('network failure' if status else 'completed')
+        (folder/'installation-process.json').write_text(json.dumps({'returncode':status,'project_locks':{
+            name:self.installer.sha(self.root/'generation/project'/name) for name in ('Project.toml','Manifest.toml')}}))
+
+    def test_failed_julia_installation_retries_with_cached_depot_and_preserved_diagnostics(self):
+        attempts=[]
+        def qualifier():
+            attempts.append(1)
+            if len(attempts)==1:
+                for name in ('depot','home'):(self.root/'generation'/name).mkdir(mode=0o700)
+                (self.root/'generation/depot/cached-package').write_text('retained')
+                self.qualification_record(1)
+                raise subprocess.CalledProcessError(1,['fake Julia'])
+            self.assertEqual((self.root/'generation/depot/cached-package').read_text(),'retained')
+            previous,=self.root.glob('julia-install.previous-*')
+            self.assertEqual((previous/'stderr').read_text(),'network failure')
+            self.assertEqual(json.loads((previous/'installation-process.json').read_text())['returncode'],1)
+            self.qualification_record(0)
+        calls=self.full_installation(qualifier)
+        with self.assertRaises(subprocess.CalledProcessError):self.installer.install(self.args)
+        self.installer.install(self.args)
+        self.assertEqual(len(attempts),2)
+        self.assertEqual(calls.count('tools/finalize_generation.py'),1)
+        self.assertNotIn('tools/install_generation.py',calls)
+        self.assertNotIn('tools/install_trusted.py',calls)
+        config=json.loads(Path(self.args.config).read_text())
+        from dreamm import __version__
+        self.assertEqual(Path(config['application']).name,f'dreamm-v{__version__}.pyz')
+
+    def test_interrupted_julia_diagnostics_without_receipt_are_preserved_on_retry(self):
+        calls=self.full_installation(lambda:self.qualification_record(0))
+        out=self.root/'julia-install';out.mkdir(mode=0o700);(out/'stderr').write_text('interrupted')
+        self.installer.install(self.args)
+        previous,=self.root.glob('julia-install.previous-*')
+        self.assertEqual((previous/'stderr').read_text(),'interrupted')
+        self.assertEqual(calls.count('tools/qualify_generation.py'),1)
+
+    def test_successful_julia_instantiation_is_reused_and_changed_locks_are_rejected(self):
+        calls=self.full_installation(lambda:self.fail('successful instantiation must be reused'))
+        self.qualification_record(0)
+        lock=self.root/'generation/project/Manifest.toml';original=lock.read_bytes()
+        lock.write_bytes(original+b'\n# changed\n')
+        with self.assertRaisesRegex(ValueError,'dependency lock differs'):self.installer.install(self.args)
+        self.assertNotIn('tools/qualify_generation.py',calls)
+        self.assertFalse(list(self.root.glob('julia-install.previous-*')))
+        lock.write_bytes(original)
+        self.installer.install(self.args)
+        self.assertNotIn('tools/qualify_generation.py',calls)
+        self.assertEqual(calls.count('tools/finalize_generation.py'),1)
+
     def test_completed_basic_and_full_reach_integrity_verification_with_low_free_space(self):
         self.mark('runtime/installation.json')
         self.mark('runtime/runtime.json')
@@ -182,3 +260,40 @@ class RuntimePreflightTests(unittest.TestCase):
                     self.installer.main()
                 self.assertEqual(prompt.call_count,int(terminal))
                 self.assertEqual(called.call_args.args[0].profile,expected)
+
+
+@unittest.skipUnless(sys.platform=='linux','private Julia depot uses Linux ownership')
+class JuliaDepotRetryTests(unittest.TestCase):
+    def run_helper(self, root, evidence, modify_lock=False):
+        import qualify_generation
+        class Child:
+            returncode=0
+            def wait(self, timeout=None):
+                if modify_lock:(root/'project/Manifest.toml').write_text('changed')
+                return 0
+            def poll(self):return 0
+        with patch.object(sys,'argv',['qualify_generation.py','--root',str(root),'--evidence',str(evidence)]), \
+             patch.object(qualify_generation.subprocess,'Popen',return_value=Child()):
+            qualify_generation.main()
+
+    def test_existing_private_depot_is_reused_without_changing_locks(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder)/'generation';root.mkdir(mode=0o700)
+            for name in ('depot','home','project'):(root/name).mkdir(mode=0o700)
+            for name in ('Project.toml','Manifest.toml'):(root/'project'/name).write_text('pinned')
+            cached=root/'depot/cached-package';cached.write_text('retained')
+            self.run_helper(root,Path(folder)/'diagnostics')
+            self.assertEqual(cached.read_text(),'retained')
+            record=json.loads((Path(folder)/'diagnostics/installation-process.json').read_text())
+            self.assertEqual(record['returncode'],0)
+            self.assertEqual(record['project_locks']['Manifest.toml'],hashlib.sha256(b'pinned').hexdigest())
+
+    def test_existing_lock_integrity_check_and_symlink_rejection(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder)/'generation';root.mkdir(mode=0o700);(root/'project').mkdir()
+            for name in ('Project.toml','Manifest.toml'):(root/'project'/name).write_text('pinned')
+            with self.assertRaisesRegex(RuntimeError,'approved lock'):
+                self.run_helper(root,Path(folder)/'changed-lock',modify_lock=True)
+            (root/'depot').rename(root/'saved-depot');(root/'depot').symlink_to(root/'saved-depot',target_is_directory=True)
+            with self.assertRaisesRegex(ValueError,'Linked Julia'):
+                self.run_helper(root,Path(folder)/'linked-depot')

@@ -52,8 +52,11 @@ P2Rank 2.5.1 predicts pockets independently in each aligned conformation. A pock
 
 DREAMM clusters the retained pocket centers across conformations. It uses KMeans with silhouette-based cluster-count selection when a frame contributes multiple retained pockets, and MeanShift when every frame contributes at most one. Sites are ranked by their **highest P2Rank score**, in descending order. The following columns in `binding-sites.csv` and `.xlsx` describe different aspects of a site.
 
+The M5 `--seed` option controls ExProSE conformation generation only. It does not seed KMeans. When KMeans is used, site assignments and summaries can vary between analyses of the same ensemble, including supplied ensembles in M3/M4 or reused M5 conformations. A fixed ExProSE seed does not make the complete workflow deterministic.
+
 | Field | Interpretation |
 | --- | --- |
+| `conformation_#_pocket_#` | Actual unique conformation–pocket memberships. A site can contain several pockets from the same conformation; each is listed, while that conformation contributes only once to `total_conformations`. |
 | `highest_score`, `highest_score_conf` | Best P2Rank pocket score in the site and the corresponding conformation. The raw P2Rank tables also contain the predictor’s probability field. Neither establishes ligand affinity or experimental druggability. |
 | `total_conformations` | Number of distinct analyzed frames containing the site. The denominator in `results.txt` includes every analyzed frame, including the reference. Occurrence measures recurrence in the supplied or generated ensemble. It cannot establish equilibrium occupancy. |
 | `conservation_mean`, `conservation_std` | Conservation comes from the HHblits emission for each reference query residue. DREAMM computes a mean over each pocket’s P2Rank-assigned residues, then summarizes by frame and site. Fresh searches at the pinned settings can produce different values. |

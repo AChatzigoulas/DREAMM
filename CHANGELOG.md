@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.1.1 — prepared, unreleased
+
+- Correct conformation–pocket memberships in ranked-site CSV/XLSX and the corresponding JSON display field, preserving distinct-frame counts and numerical summaries.
+- Run the existing batched pocket filter and the complete legacy clustering procedure once per analysis; retain scalar comparisons and fit-order checks in tests.
+- Retry failed or interrupted Julia package installation using the existing depot, preserving previous diagnostics and dependency-lock checks.
+- Clarify ExProSE seed scope, distribution prerequisites, hardware/storage guidance and the current publication process.
+
 ## v1.1
 
 - One Linux installer and a configured `dreamm` command for all five input/workflow modes. Basic installs M1/M2; full adds M3–M5.

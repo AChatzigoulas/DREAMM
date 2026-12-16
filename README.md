@@ -1,10 +1,10 @@
-# DREAMM v1.1
+# DREAMM v1.1.1
 
 DREAMM (Drugging pRotein mEmbrAne Machine learning Method) predicts which amino acid residues in a protein structure may penetrate a membrane. Its five-model classifier was developed and evaluated primarily on peripheral membrane proteins.
 
 DREAMM can also identify putative ligand-binding pockets near that interface. It predicts the membrane residues once on the reference conformation, finds pockets with P2Rank in each conformation and groups nearby interface pockets into ranked sites.
 
-[Public webserver](https://dreamm.ni4os.eu/) · [User manual](https://dreamm.ni4os.eu/manual.pdf) · [Video tutorial](https://dreamm.ni4os.eu/DREAMM_subbed.mp4)
+[Latest stable release](https://github.com/AChatzigoulas/DREAMM/releases/latest) · [Public webserver](https://dreamm.ni4os.eu/) · [User manual](https://dreamm.ni4os.eu/manual.pdf) · [Video tutorial](https://dreamm.ni4os.eu/DREAMM_subbed.mp4)
 
 Use the website without installing software, or install the standalone Linux application for local research. The standalone command does not require the DREAMM server.
 
@@ -15,10 +15,23 @@ Use the website without installing software, or install the standalone Linux app
 | Predict membrane-penetrating residues in a reference structure (M1/M2) | **Basic**. Requires MSMS 2.6.1 and UniClust30 2018_08. |
 | Also find interface pockets in supplied conformations (M3/M4) or generate conformations with ExProSE (M5) | **Full**. Includes basic plus P2Rank, Excel export support and Julia/ExProSE, even if you only use supplied conformations. |
 
-Both bundles use the same membrane predictor. Download the Linux x86-64 MSMS 2.6.1 archive from the [official vendor release](https://github.com/sannerlab/downloads/releases/tag/msms-2.6.1) under its licence. The [Linux installation guide](INSTALL.md) explains where to save it and how much space to allow for UniClust30. Install the stable version from the `v1.1` tag.
+Both bundles use the same membrane predictor. Download the Linux x86-64 MSMS 2.6.1 archive from the [official vendor release](https://github.com/sannerlab/downloads/releases/tag/msms-2.6.1) under its licence.
+
+## Hardware and storage
+
+| Item | Requirements and guidance |
+| --- | --- |
+| Platform | Linux x86-64. Tested environments are Ubuntu 22.04 under WSL2 and Rocky Linux 9.9, with the [documented prerequisites](INSTALL.md#tested-platforms). |
+| Memory and CPUs | 16 GiB RAM and approximately 16 logical CPUs are the tested reference configuration, not fixed admission requirements. Memory needs depend on protein size and ensemble size. HHblits requests 15 threads. |
+| Database | UniClust30 2018_08 occupies **86.38 GiB**. Reuse an existing verified copy without duplicating it. A fresh download/extraction needs approximately **123.24 GiB free**, including the retained archive and 12 GiB reserve. |
+| Runtime and working files | Installing missing components requires **6 GiB free** in the installation prefix. Allow additional space for scientific working files and results according to input size and frame count. An SSD is recommended for database access. |
+
+See [installation and disk-space details](INSTALL.md#disk-space). A full Git checkout is the simplest installation route and provides the original scientific assets. The **curated source ZIP omits those assets**: supply a full, lawfully held checkout with `--asset-repo DIR`. The **CLI zipapp requires an installed, configured runtime and database**; downloading the `.pyz` alone does not install them.
+
+## Install
 
 ```sh
-git clone --branch v1.1 https://github.com/AChatzigoulas/DREAMM.git
+git clone --branch v1.1.1 https://github.com/AChatzigoulas/DREAMM.git
 cd DREAMM
 ./install.sh
 export PATH="$HOME/.local/bin:$PATH"
@@ -49,6 +62,6 @@ Please cite both DREAMM publications when using the application or webserver:
 ## Project information
 
 - [GPL-3.0 licence](LICENSE) and [third-party terms](THIRD_PARTY_NOTICES.md)
-- [Release notes](RELEASE_NOTES_v1.1.md), [changelog](CHANGELOG.md) and [developer guide](DEVELOPERS.md)
+- [Release notes](RELEASE_NOTES_v1.1.1.md), [changelog](CHANGELOG.md) and [developer guide](DEVELOPERS.md)
 - [Historical command-line documentation](https://github.com/AChatzigoulas/DREAMM/blob/481055593c5676fb8f2a29c13e776782d772e527/README.md)
 - [Report an issue](https://github.com/AChatzigoulas/DREAMM/issues) or contact [achatzig@bioacademy.gr](mailto:achatzig@bioacademy.gr). Include the command, error and software version; share an input structure only if you are permitted to do so.

@@ -1,4 +1,4 @@
-"""Build the curated v1.1 source archive from tracked project files."""
+"""Build the curated DREAMM source archive from tracked project files."""
 import argparse
 import hashlib
 from pathlib import Path
@@ -7,7 +7,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 ROOT_FILES = ('README.md', 'INSTALL.md', 'USAGE.md', 'LICENSE', 'install.sh', 'build.py', 'core-sources.json',
-              'DEVELOPERS.md','THIRD_PARTY_NOTICES.md','RELEASE_NOTES_v1.1.md','CHANGELOG.md',
+              'DEVELOPERS.md','THIRD_PARTY_NOTICES.md','RELEASE_NOTES_v1.1.md','RELEASE_NOTES_v1.1.1.md','CHANGELOG.md',
               '.gitattributes', '.gitignore')
 AREAS = {'src': {'.py', '.json', '.tsv', '.jl'}, 'tools': {'.py'}, 'tests': {'.py'},
          'runtime': {'.json', '.toml'}, 'java/src': {'.java'}, 'examples/1rlw': {'.pdb', '.cif', '.json'},

@@ -1,4 +1,4 @@
-# Install DREAMM v1.1 on Linux
+# Install DREAMM v1.1.1 on Linux
 
 Choose **basic** for membrane-residue prediction (M1/M2). Choose **full** if you also need interface pockets from supplied conformations (M3/M4) or want ExProSE to generate conformations (M5). Full installs all three ensemble modes, including Julia/ExProSE and spreadsheet exports. The reference prediction is identical in both bundles.
 
@@ -20,10 +20,10 @@ Run DREAMM’s installer as your own user.
 
 ## Install and run your first prediction
 
-Use a full Git clone of the stable `v1.1` tag, including history. The installer locates the original scientific assets automatically.
+Use a full Git clone of the `v1.1.1` tag, including history. The installer locates the original scientific assets automatically. The [latest stable release](https://github.com/AChatzigoulas/DREAMM/releases/latest) lists the available downloads.
 
 ```sh
-git clone --branch v1.1 https://github.com/AChatzigoulas/DREAMM.git
+git clone --branch v1.1.1 https://github.com/AChatzigoulas/DREAMM.git
 cd DREAMM
 ./install.sh
 ```
@@ -61,6 +61,7 @@ If allocating disk in whole GiB, allow at least **124 GiB free** for a fresh dat
 | Julia package acquisition failed during full setup | Check HTTPS connectivity to Julia’s package server and artifact sources. The installation directory’s `julia-install/stderr` records the underlying error. An archive cache alone cannot supply a fresh Julia depot. |
 | Missing or unreadable text in M5 plots | ExProSE uses Julia’s bundled Fontconfig library. It still needs a discoverable font with the label glyphs. An offline test rendered the labels with the Ubuntu font family alone. If text is missing, make a suitable font available to the renderer. DejaVu is one option. |
 | Missing historical model or ProtDCal assets | Use the full Git checkout above. A ZIP or shallow clone can lack the required historical Git objects. See [other installation options](#other-installation-options). |
+| Interrupted or failed Julia package installation | Resolve the reported network or package-source error, then rerun the same full installation command. DREAMM reuses the existing package depot and preserves earlier diagnostics under `julia-install.previous-*`. Changed dependency locks remain an error. |
 | `dreamm` command missing | Use the PATH line printed by the installer. A custom prefix puts the launcher under its own `bin/`. |
 | Run stopped or produced no sites | Check for the top-level `complete.json` and read the stage error, if any. A completed zero-site result has a summary and empty site tables. See [results](USAGE.md#find-the-outputs). |
 

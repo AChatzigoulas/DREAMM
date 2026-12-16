@@ -6,6 +6,7 @@
 /USAGE.md text eol=lf
 /CHANGELOG.md text eol=lf
 /RELEASE_NOTES_v1.1.md text eol=lf
+/RELEASE_NOTES_v1.1.1.md text eol=lf
 /THIRD_PARTY_NOTICES.md text eol=lf
 LICENSE text eol=lf
 runtime/*.json text eol=lf

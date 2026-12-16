@@ -9,7 +9,13 @@ def main():
     if sys.platform!='linux' or os.geteuid()==0:raise ValueError('non-root Linux required')
     root=Path(a.root).absolute();out=Path(a.evidence).absolute();out.mkdir(mode=0o700)
     project=root/'project';pins={n:hashlib.sha256((project/n).read_bytes()).hexdigest() for n in ('Project.toml','Manifest.toml')}
-    for n in ('depot','home'): (root/n).mkdir(mode=0o700)
+    for n in ('depot','home'):
+        folder=root/n
+        if folder.is_symlink():raise ValueError('Linked Julia installation directory rejected')
+        folder.mkdir(mode=0o700,exist_ok=True)
+        info=folder.stat()
+        if info.st_uid!=os.getuid() or info.st_mode&0o077:
+            raise ValueError('Julia installation directories must be private and owned by the current user')
     command=out/'instantiate.jl'
     command.write_text('''using Pkg
 Pkg.instantiate()
