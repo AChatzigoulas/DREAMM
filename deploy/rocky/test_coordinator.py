@@ -41,6 +41,25 @@ class Contract(unittest.TestCase):
         self.assertEqual(c.stage_for_commands([jar]),descriptors)
         self.assertEqual(c.stage_for_commands([]),'Scientific workflow')
 
+    def test_surface_depth_and_descriptors_follow_current_activity(self):
+        python=['/p/bin/python3.14','-I','-S','-B','-c','scientific_main()']
+        jar=['/j/bin/java','-jar','ProtDCal.jar']
+        depth='Feature extraction — Surface depth calculation'
+        descriptors='ProtDCal — Descriptor calculation'
+        self.assertEqual(c.stage_for_commands([python,jar],['dreamm-depth','java']),depth+'\n'+descriptors)
+        self.assertEqual(c.stage_for_commands([python],['dreamm-depth']),depth)
+        self.assertEqual(c.stage_for_commands([python,jar],['MainThread','java']),descriptors)
+        self.assertEqual(c.stage_for_commands([python],['python3.14']),'Scientific workflow')
+        self.assertEqual(c.stage_for_commands([]),'Scientific workflow')
+
+    def test_python_descriptor_kernel_is_recognized_explicitly(self):
+        kernel=['/p/bin/python3.14','-I','-S','-B','/p/compiled/wclq.py','input.pdb']
+        depth='Feature extraction — Surface depth calculation'
+        descriptors='ProtDCal — Descriptor calculation'
+        self.assertEqual(c.stage_for_commands([kernel]),descriptors)
+        self.assertEqual(c.stage_for_commands([kernel],['dreamm-depth']),depth+'\n'+descriptors)
+        self.assertEqual(c.stage_for_commands([['python3.14','-c','pass','wclq.py']]),'Scientific workflow')
+
     def test_closed_general_admission_selects_only_named_qualification_job(self):
         first=self.submit({'mode':'M1','structure_id':'1RLW','auth_chains':[]})
         self.key='d'*32

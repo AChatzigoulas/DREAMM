@@ -325,9 +325,18 @@ def _depth(model, work, bindings, seconds, *, mesh_profile=None):
                                       reader=import_module("Bio.PDB.ResidueDepth"))
     require(surface.ndim == 2 and surface.shape[1] == 3 and len(surface) > 0,
             "FEATURE_SCHEMA_MISMATCH", "MSMS surface vertices")
-    return bound_records(((r.parent.id, r.id[1], r.id[2], r.resname,
-                           {"res_depth": residue_depth(r, surface), "ca_depth": ca_depth(r, surface)})
-                          for r in Selection.unfold_entities(model, "R") if is_aa(r)), bindings, "MSMS")
+    # Python 3.14 also exposes the current thread's name through Linux /proc.
+    # Mark only the Python depth calculation for the existing stage reporter.
+    from threading import current_thread
+    thread = current_thread()
+    previous_name = thread.name
+    thread.name = "dreamm-depth"
+    try:
+        return bound_records(((r.parent.id, r.id[1], r.id[2], r.resname,
+                               {"res_depth": residue_depth(r, surface), "ca_depth": ca_depth(r, surface)})
+                              for r in Selection.unfold_entities(model, "R") if is_aa(r)), bindings, "MSMS")
+    finally:
+        thread.name = previous_name
 
 
 @measured("features.native_HHblits")

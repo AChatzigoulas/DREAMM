@@ -503,8 +503,10 @@ def size(directory):
     return total
 
 
-def stage_for_commands(commands):
+def stage_for_commands(commands,process_names=()):
     stages=[];descriptors=False
+    if 'dreamm-depth' in process_names:
+        stages.append('Feature extraction — Surface depth calculation')
     for words in commands:
         if not words:continue
         executable=Path(words[0]).name
@@ -515,6 +517,8 @@ def stage_for_commands(commands):
         if executable=='java':
             if any('ProtDCal' in word or 'WclqFinish' in word for word in words[1:]):descriptors=True
             elif any('prank' in word.lower() for word in words[1:]):stages.append('P2Rank pocket prediction')
+        if executable.startswith('python') and words[1:4]==['-I','-S','-B'] and len(words)>4 and Path(words[4]).name=='wclq.py':
+            descriptors=True
     if descriptors:stages.append('ProtDCal — Descriptor calculation')
     return '\n'.join(dict.fromkeys(stages)) or 'Scientific workflow'
 
@@ -596,14 +600,16 @@ def execute(row,attempt):
                 cgroup=Path('/sys/fs/cgroup')/group.lstrip('/')
                 if POOL not in cgroup.parents:
                     raise RuntimeError('Unexpected worker cgroup')
-                commands=[]
+                commands=[];process_names=[]
                 try:
                     for pid in (cgroup/'cgroup.procs').read_text().split():
-                        try:commands.append([v.decode(errors='replace') for v in Path('/proc',pid,'cmdline').read_bytes().split(b'\0') if v])
+                        try:
+                            commands.append([v.decode(errors='replace') for v in Path('/proc',pid,'cmdline').read_bytes().split(b'\0') if v])
+                            process_names.append(Path('/proc',pid,'comm').read_text().strip())
                         except FileNotFoundError:pass
                 except FileNotFoundError:
                     continue
-                stage=stage_for_commands(commands)
+                stage=stage_for_commands(commands,process_names)
                 with connect() as db:
                     db.execute("UPDATE jobs SET stage=? WHERE id=? AND attempt=? AND state='running'",(stage,row['id'],attempt))
                 counters={}
