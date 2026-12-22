@@ -24,6 +24,7 @@ PROJECT_SHA256='96add8a2d38888e041fada85dccace524340509646515a062617e265da6ba410
 SCHEMA_SHA256='1746c8bf35581e74e2ee7c179cf62bd189253f7430e90e0f84e5bd124baa6a3c'
 GROUPS=tuple('ALA ARG ASN ASP CYS GLN GLU GLY HIS ILE LEU LYS MET PHE PRO SER THR TRP TYR VAL'.split())
 LIMIT=8*1024**2
+DESCRIPTOR_TABLE_LIMIT=64*1024**2
 
 
 class WclqError(ValueError):pass
@@ -177,7 +178,7 @@ def prepare_columns(pdb,stem,reduced,table_bytes,schema_bytes):
     offloaded=set('wCLQ('+w+')_NO' for w in data['weight_order'])
     need(offloaded<=set(schema) and 'wCLQ(Ap)_NO' not in offloaded,'offloaded column set')
     chains=protein_ca(pdb,stem);computed,receipt=calculate(chains,data)
-    need(isinstance(reduced,bytes) and 0<len(reduced)<=LIMIT,'reduced AA bound')
+    need(isinstance(reduced,bytes) and 0<len(reduced)<=DESCRIPTOR_TABLE_LIMIT,'reduced AA bound')
     lines=reduced.splitlines(keepends=True)
     need(len(lines)>3 and b'PARAMETERS' in lines[0] and b't_cont:' in lines[1],'AA preamble')
     rows=list(csv.reader(io.StringIO(b''.join(lines[2:]).decode('ascii')),delimiter='\t'))
@@ -214,7 +215,7 @@ def prepare_compiled_columns(pdb,stem,reduced,table_bytes,schema_bytes):
            '\t'.join(['AA']+data['columns'])]
     for aa,values in data['values'].items():lines.append('\t'.join([aa]+[values[c] for c in data['columns']]))
     result=('\n'.join(lines)+'\n').encode('ascii')
-    need(len(result)<=LIMIT,'unrounded TSV bound')
+    need(len(result)<=DESCRIPTOR_TABLE_LIMIT,'unrounded TSV bound')
     receipt.update({'unrounded_schema':'dreamm-wclq-unrounded/2','unrounded_sha256':sha(result),
                     'formatter_backend':'compiled_WclqFinish_original_roundNumber','Nashorn_required':False})
     return result,receipt
@@ -224,10 +225,10 @@ def main():
     # Fixed file roles inside a supervisor-owned private attempt; no subprocesses.
     need(len(sys.argv)==7,'usage: wclq.py input.pdb reduced_AA tables schema unrounded.json receipt')
     import os
-    def read(path):
-        need(os.path.isfile(path) and not os.path.islink(path) and os.stat(path).st_size<=LIMIT,'input file type/bound')
-        with open(path,'rb') as f:return f.read(LIMIT+1)
-    raw,receipt=prepare_compiled_columns(read(sys.argv[1]),os.path.basename(sys.argv[1]),read(sys.argv[2]),read(sys.argv[3]),read(sys.argv[4]))
+    def read(path,limit=LIMIT):
+        need(os.path.isfile(path) and not os.path.islink(path) and os.stat(path).st_size<=limit,'input file type/bound')
+        with open(path,'rb') as f:return f.read(limit+1)
+    raw,receipt=prepare_compiled_columns(read(sys.argv[1]),os.path.basename(sys.argv[1]),read(sys.argv[2],DESCRIPTOR_TABLE_LIMIT),read(sys.argv[3]),read(sys.argv[4]))
     for path,content in ((sys.argv[5],raw),(sys.argv[6],(json.dumps(receipt,sort_keys=True,indent=2)+'\n').encode())):
         flags=os.O_WRONLY|os.O_CREAT|os.O_EXCL|getattr(os,'O_NOFOLLOW',0)
         with os.fdopen(os.open(path,flags,0o600),'wb') as f:f.write(content)

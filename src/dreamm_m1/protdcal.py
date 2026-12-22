@@ -13,7 +13,7 @@ from .pdb_evidence import parse_descriptor_aa
 from .wclq import without_fixed_wclq, protein_ca, SCHEMA_SHA256
 
 JAR_SHA256='ac3bb20911deeb4cce6b57026300e516cd4bed1e7526ed831a568c4e188e6a3c'
-HELPER_SHA256='983b2a53c1790366de180ee6cac85161586625aadf4e82af4a5fac4cf35ea7de'
+HELPER_SHA256='866626f8b8b9d1745b45f8239e6decb97dc70ea07d12f4ad8934af003510a177'
 
 
 @dataclass(frozen=True)

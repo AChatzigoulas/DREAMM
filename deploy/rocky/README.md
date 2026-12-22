@@ -6,7 +6,9 @@ These are Rocky Linux server components, separate from the [standalone installer
 
 The official service is **https://dreamm.ni4os.eu/**. HTTPS by IPv4 remains available at https://83.212.81.125/. Classic is public; Modern and `/admin/` require Apache administration authentication. Job status, structures, viewer maps and downloads require the user's session capability or recovery key. Administrative job access uses separate authenticated `/admin/jobs/<id>` routes and exposes no recovery key.
 
-The accepted application baseline for release preparation is `bbd1d810dd8ab9bea21fc796959db9eafbce1f59`. The deployed checkout and deployment metadata agree on that revision. Managed application text agrees with the checkout; one resource utility has different line endings, and the deployed copy of a non-executed HTTP test predates the latest local test. Release-only documentation and packaging changes do not require production redeployment.
+The deployed source commit, application hash and runtime identity are recorded in `/opt/dreamm/DEPLOYMENT.json`. Keep that record synchronized with the deployment checkout. Local production corrections do not alter published release tags or assets.
+
+The wCLQ/ProtDCal descriptor-table limit is 64 MiB for the reduced table, unrounded table and merged 499-column output. Structure and fixed-data inputs retain their 8 MiB limits. The compiled Java helper and Python kernel must match the application's pins and installed runtime manifest; no descriptor formulas, identity checks or rounding rules change with this capacity correction.
 
 ## Host and storage
 

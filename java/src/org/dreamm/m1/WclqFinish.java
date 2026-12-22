@@ -32,6 +32,7 @@ import uclv.camdbir.protdcal.descriptor.tools.DescriptorTools;
  */
 public final class WclqFinish {
     private static final int LIMIT = 8 * 1024 * 1024;
+    private static final int DESCRIPTOR_TABLE_LIMIT = 64 * 1024 * 1024;
     private static final String SCHEMA_SHA = "3e58e613135995692a910aefca5abdbb3d4f9f5ebce042bc9ecd795cfab5fdbd";
     private static final String TABLE_SHA = "9d0a8dcc3dcb24a15ffec0336554fd2fbfe78f6ec28b0c46de74b48749d98d27";
     private WclqFinish() { }
@@ -40,9 +41,9 @@ public final class WclqFinish {
         if (!value) throw new IllegalArgumentException(message);
     }
 
-    private static byte[] read(Path path) throws IOException {
+    private static byte[] read(Path path, int limit) throws IOException {
         BasicFileAttributes before = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-        require(before.isRegularFile() && !before.isSymbolicLink() && before.size() <= LIMIT, "input type/size");
+        require(before.isRegularFile() && !before.isSymbolicLink() && before.size() <= limit, "input type/size");
         byte[] raw;
         try (SeekableByteChannel channel = Files.newByteChannel(path,
                 new HashSet<OpenOption>(Arrays.asList(StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)))) {
@@ -80,8 +81,8 @@ public final class WclqFinish {
 
     public static void main(String[] args) throws Exception {
         require(args.length == 5, "fixed roles: source PDB, reduced AA, unrounded TSV, schema TSV, complete AA");
-        byte[] source = read(Paths.get(args[0])), reduced = read(Paths.get(args[1]));
-        byte[] pending = read(Paths.get(args[2])), schemaBytes = read(Paths.get(args[3]));
+        byte[] source = read(Paths.get(args[0]), LIMIT), reduced = read(Paths.get(args[1]), DESCRIPTOR_TABLE_LIMIT);
+        byte[] pending = read(Paths.get(args[2]), DESCRIPTOR_TABLE_LIMIT), schemaBytes = read(Paths.get(args[3]), LIMIT);
         require(hash(schemaBytes).equals(SCHEMA_SHA), "foreign schema fingerprint");
         List<String> schemaLines = lines(schemaBytes);
         require(schemaLines.size() == 1, "single schema header");
@@ -137,7 +138,7 @@ public final class WclqFinish {
                     output.append(DescriptorTools.roundNumber(Double.parseDouble(calculated[selectedIndex.get(column)]), 3));
                 } else output.append(row[originalIndex.get(column)]);
             }
-            output.append('\n'); require(output.length() <= LIMIT, "complete output bound");
+            output.append('\n'); require(output.length() <= DESCRIPTOR_TABLE_LIMIT, "complete output bound");
         }
         require(!seen.isEmpty() && seen.equals(values.keySet()), "missing/extra unrounded identities");
         byte[] raw = output.toString().getBytes(StandardCharsets.US_ASCII);
