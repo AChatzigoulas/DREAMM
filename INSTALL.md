@@ -1,6 +1,6 @@
 # Install DREAMM on Linux
 
-This guide installs DREAMM v1.1.1 for local analyses. To use DREAMM without installing software, visit the [webserver](https://dreamm.ni4os.eu/).
+This guide installs DREAMM v1.1.2 for local analyses. To use DREAMM without installing software, visit the [webserver](https://dreamm.ni4os.eu/).
 
 ## Choose Basic or Full
 
@@ -51,7 +51,7 @@ The database may be stored separately from DREAMM. Keep its files and links toge
 Download DREAMM using these commands:
 
 ```sh
-git clone --branch v1.1.1 https://github.com/AChatzigoulas/DREAMM.git
+git clone --branch v1.1.2 https://github.com/AChatzigoulas/DREAMM.git
 cd DREAMM
 ./install.sh
 ```

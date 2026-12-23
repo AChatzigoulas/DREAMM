@@ -1,4 +1,4 @@
-# DREAMM v1.1.1 developer guide
+# DREAMM v1.1.2 developer guide
 
 | Original source | Standalone source | Responsibility |
 | --- | --- | --- |
@@ -52,11 +52,11 @@ In a focused 1RLW M2 check, a fresh HHblits search on the verified database on e
 
 The legacy `dreamm/` and `data/` trees and all existing Git history remain intact. Some scientific assets are read from their original historical commit. Do not remove historical Git objects or use a shallow clone for installation. The public example is 1RLW; private job records and retained research evidence are not release assets. Some frontend replay tests need a separately held evidence workspace and are not an install prerequisite.
 
-`python3 tools/build_release.py --output dist/DREAMM-v1.1.1-source.zip` packages only tracked files in the curated source areas, including the web source and Mol* notice. `python3 build.py --output dist/DREAMM-v1.1.1.pyz` builds the matching CLI. Both commands refuse to overwrite an existing artifact. The source archive includes per-file `SHA256SUMS`; publish a second checksum file for the release assets. Keep the corresponding source available whenever distributing the zipapp.
+`python3 tools/build_release.py --output dist/DREAMM-v1.1.2-source.zip` packages only tracked files in the curated source areas, including the web source and Mol* notice. `python3 build.py --output dist/DREAMM-v1.1.2.pyz` builds the matching CLI. Both commands refuse to overwrite an existing artifact. The source archive includes per-file `SHA256SUMS`; publish a second checksum file for the release assets. Keep the corresponding source available whenever distributing the zipapp.
 
 ## Publication procedure
 
-The current stable release is [v1.1.1](https://github.com/AChatzigoulas/DREAMM/releases/tag/v1.1.1), at `4bf02df688cd80f9b93eead3a1f95648ae86f2f4`. Preserve its annotated tag and the earlier v1.0/v1.1 releases. Existing [third-party notices](THIRD_PARTY_NOTICES.md) and recorded uncertainties remain applicable.
+The current stable release is [v1.1.2](https://github.com/AChatzigoulas/DREAMM/releases/tag/v1.1.2). Preserve its annotated tag and the earlier v1.0, v1.1 and v1.1.1 releases. Existing [third-party notices](THIRD_PARTY_NOTICES.md) and recorded uncertainties remain applicable.
 
 For a subsequent release:
 

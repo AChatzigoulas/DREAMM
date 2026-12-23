@@ -1,4 +1,4 @@
-# DREAMM v1.1.1
+# DREAMM v1.1.2
 
 DREAMM (Drugging pRotein mEmbrAne Machine learning Method) predicts membrane-penetrating amino acid residues from protein structures. It also identifies and characterizes putative ligand-binding pockets near the predicted protein–membrane interface across conformations.
 
@@ -29,7 +29,7 @@ Choose **Basic** for M1/M2 residue prediction, or **Full** for all five modes. F
 Before starting, obtain the separately licensed **MSMS 2.6.1 Linux archive** and choose a location for **UniClust30 2018_08**. The installer can reuse the database or download it for you. Follow the [Linux installation guide](INSTALL.md) for prerequisites and these two steps.
 
 ```sh
-git clone --branch v1.1.1 https://github.com/AChatzigoulas/DREAMM.git
+git clone --branch v1.1.2 https://github.com/AChatzigoulas/DREAMM.git
 cd DREAMM
 ./install.sh
 export PATH="$HOME/.local/bin:$PATH"
@@ -69,4 +69,4 @@ For help, [open an issue](https://github.com/AChatzigoulas/DREAMM/issues) or ema
 
 DREAMM is distributed under [GPL-3.0](LICENSE). Scientific dependencies have their own [licences and usage conditions](THIRD_PARTY_NOTICES.md).
 
-[Release notes](RELEASE_NOTES_v1.1.1.md) · [Changelog](CHANGELOG.md) · [Developer and server documentation](DEVELOPERS.md)
+[Release notes](RELEASE_NOTES_v1.1.2.md) · [Changelog](CHANGELOG.md) · [Developer and server documentation](DEVELOPERS.md)

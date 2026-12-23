@@ -1,4 +1,4 @@
-"""Install DREAMM v1.1.1 on Linux. Choose basic for M1/M2 or full for M1–M5."""
+"""Install DREAMM v1.1.2 on Linux. Choose basic for M1/M2 or full for M1–M5."""
 import argparse
 import fcntl
 import hashlib

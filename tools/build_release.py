@@ -7,7 +7,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 ROOT_FILES = ('README.md', 'INSTALL.md', 'USAGE.md', 'LICENSE', 'install.sh', 'build.py', 'core-sources.json',
-              'DEVELOPERS.md','THIRD_PARTY_NOTICES.md','RELEASE_NOTES_v1.1.md','RELEASE_NOTES_v1.1.1.md','CHANGELOG.md',
+              'DEVELOPERS.md','THIRD_PARTY_NOTICES.md','RELEASE_NOTES_v1.1.md','RELEASE_NOTES_v1.1.1.md','RELEASE_NOTES_v1.1.2.md','CHANGELOG.md',
               '.gitattributes', '.gitignore')
 AREAS = {'src': {'.py', '.json', '.tsv', '.jl'}, 'tools': {'.py'}, 'tests': {'.py'},
          'runtime': {'.json', '.toml'}, 'java/src': {'.java'}, 'examples/1rlw': {'.pdb', '.cif', '.json'},

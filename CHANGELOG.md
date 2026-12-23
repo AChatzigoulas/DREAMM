@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.1.2 — 23 December 2026
+
+- Increase ProtDCal descriptor-table and merged-output limits from 8 MiB to 64 MiB in Python and the Java helper. Keep unrelated input limits, descriptor definitions, ordering and rounding unchanged.
+- Show surface-depth calculation alongside ProtDCal while both branches are active, then show only the remaining stage. Scientific execution and resource policies are unchanged.
+- Improve the researcher-facing installation and results guides, including prerequisites, scientific examples and result interpretation.
+
 ## v1.1.1 — 16 December 2026
 
 - Correct conformation–pocket memberships in ranked-site CSV/XLSX and the corresponding JSON display field, preserving distinct-frame counts and numerical summaries.
